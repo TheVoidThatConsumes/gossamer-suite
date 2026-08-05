@@ -5,6 +5,7 @@ import sys
 
 from .aggregate import aggregate, gate_passed, SEVERITIES
 from .registry import REGISTRY, installed_tools, missing_tools
+from .validate import validate_file
 
 
 def cmd_audit(args) -> int:
@@ -35,6 +36,17 @@ def cmd_status(args) -> int:
     if not present:
         print("\nNo suite tools installed. Try: pip install gossamer[full]")
     return 0
+
+
+def cmd_validate_schema(args) -> int:
+    errors = validate_file(args.file)
+    if not errors:
+        print(f"valid: {args.file} conforms to the finding-envelope schema")
+        return 0
+    print(f"invalid: {args.file}\n")
+    for e in errors:
+        print(f"  - {e}")
+    return 1
 
 
 def cmd_passthrough(tool_name: str, extra_args: list) -> int:
@@ -86,6 +98,10 @@ def main() -> int:
 
     p_status = sub.add_parser("status", help="show which suite tools are installed")
     p_status.set_defaults(func=cmd_status)
+
+    p_val = sub.add_parser("validate-schema", help="validate a --json report against the shared finding schema")
+    p_val.add_argument("file", help="path to a JSON report file")
+    p_val.set_defaults(func=cmd_validate_schema)
 
     args = parser.parse_args()
 

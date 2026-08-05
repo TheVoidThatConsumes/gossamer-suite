@@ -1,5 +1,26 @@
 [project]
-name = "gossamer-suite"       
+name = "gossamer-suite"
+version = "0.1.0"
+description = "Unified CLI for the Gossamer supply chain security suite"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+authors = [{ name = "David Obi" }]
+dependencies = [
+    "jsonschema>=4.20,<5.0",
+]
+# Suite members are optional extras, not hard deps -- gossamer works
+# with whichever tools are installed, and degrades gracefully otherwise.
+
+[project.optional-dependencies]
+tokenwatch = ["tokenwatch-cli>=0.1,<1.0"]
+pipewatch  = ["pipewatch-cli>=0.5,<1.0"]
+# vsac and molt will be added here once they ship
+full = ["gossamer-suite[tokenwatch,pipewatch]"]
 
 [project.scripts]
-gossamer = "gossamer.cli:main" 
+gossamer = "gossamer.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
