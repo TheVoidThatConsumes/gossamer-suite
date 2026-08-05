@@ -1,0 +1,93 @@
+"""
+Runs every installed suite tool's audit command, merges their report
+envelopes into one, and (optionally) applies a severity gate.
+
+Design notes:
+- Suite tools exit non-zero when they have findings (by design, per the
+  Gossamer philosophy) -- so a non-zero exit code from a tool is NOT
+  treated as a crash. We only treat it as a real failure if stdout isn't
+  parseable JSON.
+- A tool that isn't installed is skipped, not fatal. gossamer degrades
+  gracefully to whatever subset of the suite is present.
+"""
+
+import json
+import subprocess
+from datetime import datetime, timezone
+
+from .registry import ToolSpec, installed_tools, missing_tools
+
+SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+
+
+def run_tool(spec: ToolSpec, repo: str) -> dict:
+    """Run one tool's audit command and return its parsed envelope, or an
+    error stub if it couldn't be run/parsed."""
+    try:
+        proc = subprocess.run(
+            [spec.command, *spec.audit_args],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except FileNotFoundError:
+        return _error_envelope(spec, "not installed")
+    except subprocess.TimeoutExpired:
+        return _error_envelope(spec, "timed out after 300s")
+
+    try:
+        envelope = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return _error_envelope(spec, f"non-JSON output (exit {proc.returncode})")
+
+    envelope.setdefault("tool", spec.name)
+    return envelope
+
+
+def _error_envelope(spec: ToolSpec, reason: str) -> dict:
+    return {
+        "tool": spec.name,
+        "error": reason,
+        "findings": [],
+        "summary": {s: 0 for s in SEVERITIES} | {"total": 0},
+    }
+
+
+def aggregate(repo: str = ".") -> dict:
+    """Run every installed tool and merge into one gossamer report."""
+    tools = installed_tools()
+    reports = [run_tool(spec, repo) for spec in tools]
+
+    all_findings = []
+    summary = {s: 0 for s in SEVERITIES} | {"total": 0}
+    errors = []
+
+    for report in reports:
+        if report.get("error"):
+            errors.append({"tool": report["tool"], "reason": report["error"]})
+            continue
+        findings = report.get("findings", [])
+        all_findings.extend(findings)
+        for s in SEVERITIES:
+            summary[s] += report.get("summary", {}).get(s, 0)
+        summary["total"] += report.get("summary", {}).get("total", len(findings))
+
+    return {
+        "schema_version": "1.0",
+        "suite": "gossamer",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "repo": repo,
+        "tools_run": [t.name for t in tools],
+        "tools_missing": [t.name for t in missing_tools()],
+        "errors": errors,
+        "findings": all_findings,
+        "summary": summary,
+    }
+
+
+def gate_passed(report: dict, threshold: str = "HIGH") -> bool:
+    """True if no findings at or above the threshold severity."""
+    idx = SEVERITIES.index(threshold)
+    blocking = SEVERITIES[: idx + 1]
+    return all(report["summary"].get(s, 0) == 0 for s in blocking)

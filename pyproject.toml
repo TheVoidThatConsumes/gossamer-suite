@@ -1,0 +1,5 @@
+[project]
+name = "gossamer-suite"       
+
+[project.scripts]
+gossamer = "gossamer.cli:main" 
