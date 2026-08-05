@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TheVoidThatConsumes/gossamer-suite/schema/aggregate-report.schema.json",
+  "title": "Gossamer Aggregate Report",
+  "description": "The shape emitted by `gossamer audit --json` (gossamer/aggregate.py's aggregate()). Distinct from finding-envelope.schema.json, which describes a single tool's own --json output before it's merged. Every suite tool emits finding-envelope; only gossamer's own aggregate() emits this shape. Web (and anything else consuming `gossamer audit --json`) must validate against this schema, not finding-envelope.schema.json.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "suite",
+    "timestamp",
+    "repo",
+    "tools_run",
+    "tools_missing",
+    "errors",
+    "findings",
+    "summary"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of this envelope schema the report conforms to.",
+      "const": "1.0"
+    },
+    "suite": {
+      "type": "string",
+      "description": "Always 'gossamer' -- identifies this as a suite-level merged report, not a single tool's output.",
+      "const": "gossamer"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of when the aggregate run completed."
+    },
+    "repo": {
+      "type": "string",
+      "description": "Path or identifier of the scanned repository."
+    },
+    "tools_run": {
+      "type": "array",
+      "description": "Names of registry tools that were installed and executed for this run.",
+      "items": { "type": "string" }
+    },
+    "tools_missing": {
+      "type": "array",
+      "description": "Names of registry tools that were not installed/on PATH and so were skipped.",
+      "items": { "type": "string" }
+    },
+    "errors": {
+      "type": "array",
+      "description": "Tools that ran but whose output could not be parsed (crash, timeout, non-JSON stdout). Distinct from a tool reporting zero findings.",
+      "items": {
+        "type": "object",
+        "required": ["tool", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "tool": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "description": "Union of every successfully-run tool's findings. Each finding conforms to finding-envelope.schema.json's #/$defs/finding, but does NOT carry an explicit per-finding tool field -- attribute it via the id prefix (see registry.py ToolSpec.id_prefix) if needed.",
+      "items": { "$ref": "finding-envelope.schema.json#/$defs/finding" }
+    },
+    "summary": { "$ref": "finding-envelope.schema.json#/$defs/summary" }
+  }
+}
