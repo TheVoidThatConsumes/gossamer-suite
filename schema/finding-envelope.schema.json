@@ -80,7 +80,7 @@
         },
         "location": {
           "type": "string",
-          "description": "File, line, or step reference."
+          "description": "File, line, or step reference. Deliberately opaque and tool-defined -- tokenwatch's location may be a commit+path, pipewatch's may be a pipeline+step, and so on. Consumers (including Web's history/identity tracking, which keys on id+location) must treat this as an opaque string for equality comparison only. Never parse, split, or structurally compare it across tools."
         },
         "evidence": {
           "type": "string",

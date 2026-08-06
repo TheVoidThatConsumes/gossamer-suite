@@ -346,6 +346,34 @@ td.category{color:var(--ink-dim);white-space:nowrap;}
 .btn.primary{background:var(--thread);color:#0b1410;border-color:var(--thread);}
 .btn.primary:hover{opacity:0.9;color:#0b1410;}
 #fileInput{display:none;}
+#historyFileInput{display:none;}
+.history-panel{
+  margin-top:22px;
+  padding-top:18px;
+  border-top:1px solid var(--line-soft);
+  text-align:left;
+  max-width:520px;
+  margin-left:auto;
+  margin-right:auto;
+}
+.history-toggle{
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  font-size:11.5px;
+  color:var(--ink-dim);
+  cursor:pointer;
+}
+.history-toggle input{margin-top:2px;flex:none;}
+.history-sub{
+  margin-top:10px;
+  margin-left:24px;
+  font-size:11px;
+  color:var(--ink-faint);
+}
+.history-actions{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;}
+.history-actions .btn{padding:6px 12px;font-size:11.5px;}
+.history-status{font-size:11px;color:var(--ink-faint);}
 .paste-area{
   width:100%;
   max-width:640px;
@@ -368,7 +396,7 @@ td.category{color:var(--ink-dim);white-space:nowrap;}
 .err{color:var(--crit);font-size:12px;margin-top:10px;display:none;}
 
 .dashboard{display:none;}
-.top-actions{display:flex;justify-content:flex-end;margin-bottom:-6px;}
+.top-actions{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-bottom:-6px;}
 .link-btn{
   background:none;border:none;color:var(--ink-faint);font-family:var(--mono);
   font-size:11.5px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;
@@ -442,11 +470,28 @@ footer.note{
       <button class="btn primary" id="pasteSubmit">Render</button>
     </div>
     <div class="err" id="errMsg"></div>
+
+    <div class="history-panel">
+      <label class="history-toggle">
+        <input type="checkbox" id="historyToggle">
+        <span>Track history (local SQLite, opt-in — nothing is sent anywhere, and nothing persists unless you save the file yourself)</span>
+      </label>
+      <div class="history-sub" id="historySub" style="display:none">
+        Each report you load will be recorded in an in-memory history database, keyed on finding id + location.
+        <div class="history-actions">
+          <button class="btn" id="loadHistoryBtn">Load existing history file…</button>
+          <span class="history-status" id="historyStatus">Starting fresh — no history file loaded.</span>
+        </div>
+        <input type="file" id="historyFileInput" accept=".sqlite,.db,application/x-sqlite3">
+      </div>
+    </div>
   </div>
 
   <!-- DASHBOARD -->
   <div class="dashboard" id="dashboard">
     <div class="top-actions">
+      <span class="history-status" id="dashboardHistoryStatus"></span>
+      <button class="link-btn" id="saveHistoryBtn" style="display:none">Save history file</button>
       <button class="link-btn" id="loadAnother">Load a different report</button>
     </div>
 
@@ -514,6 +559,124 @@ footer.note{
   let sortDir = 1;
   let expandedId = null;
 
+  // ---- Phase 2: opt-in local history (sql.js / WASM SQLite) ----
+  // Default path (history off) is byte-for-byte Phase 1 behavior. Nothing
+  // in this block runs, and sql.js is never even fetched, unless the user
+  // explicitly checks "Track history". No File System Access API is used
+  // on purpose -- that API grants a directory handle Web could quietly
+  // write to on every future load, which is a much quieter breach of
+  // "stateless by default" than an explicit Save button. Persistence here
+  // is always a file the user owns and explicitly hands back to the tool.
+  const SQLJS_CDN_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/';
+  let SQL = null;          // sql.js module, loaded lazily
+  let historyDb = null;    // in-memory sql.js Database instance
+  let historyEnabled = false;
+  let historyLoadedFromFile = false;
+
+  async function ensureSqlJsLoaded(){
+    if(SQL) return SQL;
+    await new Promise((resolve, reject) => {
+      if(window.initSqlJs){ resolve(); return; }
+      const s = document.createElement('script');
+      s.src = SQLJS_CDN_BASE + 'sql-wasm.js';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Could not load sql.js from the CDN — check network access, or history tracking is unavailable this session.'));
+      document.head.appendChild(s);
+    });
+    SQL = await window.initSqlJs({ locateFile: f => SQLJS_CDN_BASE + f });
+    return SQL;
+  }
+
+  function ensureHistorySchema(dbInst){
+    // finding_json holds the full finding blob (description/evidence/etc)
+    // as opaque JSON text. location is stored and compared as an opaque
+    // string too -- per finding-envelope.schema.json, its shape differs
+    // per tool (commit+path vs pipeline+step, etc), so it's never parsed
+    // or structurally compared here, only used for equality in the
+    // (finding_id, location) identity key.
+    dbInst.run(`
+      CREATE TABLE IF NOT EXISTS history (
+        row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        finding_id TEXT NOT NULL,
+        location TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        tool TEXT,
+        run_timestamp TEXT NOT NULL,
+        repo TEXT,
+        finding_json TEXT NOT NULL,
+        UNIQUE(finding_id, location, run_timestamp)
+      );
+      CREATE INDEX IF NOT EXISTS idx_history_identity ON history(finding_id, location);
+    `);
+  }
+
+  async function recordRunToHistory(env){
+    try{
+      await ensureSqlJsLoaded();
+      if(!historyDb){ historyDb = new SQL.Database(); }
+      ensureHistorySchema(historyDb);
+      const stmt = historyDb.prepare(`
+        INSERT OR IGNORE INTO history
+          (finding_id, location, severity, category, title, tool, run_timestamp, repo, finding_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      env.findings.forEach(f => {
+        stmt.run([
+          f.id || '', f.location || '', f.severity || '', f.category || '', f.title || '',
+          resolveTool(f) || '', env.timestamp || '', env.repo || '',
+          JSON.stringify(f)
+        ]);
+      });
+      stmt.free();
+      setHistoryStatus(`History: ${countHistoryRows()} finding-runs recorded this session.`);
+    } catch(e){
+      // Core dashboard rendering must be unaffected by history failures --
+      // independent failure domains, same principle as backended mode's
+      // network path being independent of its persistence path.
+      setHistoryStatus(`History recording failed: ${e.message}`, true);
+    }
+  }
+
+  function countHistoryRows(){
+    if(!historyDb) return 0;
+    const res = historyDb.exec('SELECT COUNT(*) FROM history');
+    return res.length ? res[0].values[0][0] : 0;
+  }
+
+  function setHistoryStatus(msg, isError){
+    const targets = [$('#historyStatus'), $('#dashboardHistoryStatus')];
+    targets.forEach(el => { if(el){ el.textContent = msg; el.style.color = isError ? 'var(--crit)' : ''; } });
+  }
+
+  function exportHistoryFile(){
+    if(!historyDb){ setHistoryStatus('No history recorded yet — load a report with history tracking on first.', true); return; }
+    const bytes = historyDb.export();
+    const blob = new Blob([bytes], {type:'application/x-sqlite3'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gossamer-web-history-${new Date().toISOString().slice(0,10)}.sqlite`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importHistoryFile(file){
+    try{
+      await ensureSqlJsLoaded();
+      const buf = new Uint8Array(await file.arrayBuffer());
+      historyDb = new SQL.Database(buf);
+      ensureHistorySchema(historyDb); // no-op if the table already exists
+      historyLoadedFromFile = true;
+      setHistoryStatus(`Loaded "${file.name}" — ${countHistoryRows()} finding-runs on record.`);
+    } catch(e){
+      setHistoryStatus(`Could not load that file as history: ${e.message}`, true);
+    }
+  }
+
   const $ = sel => document.querySelector(sel);
   const loadPanel = $('#loadPanel');
   const dashboard = $('#dashboard');
@@ -578,6 +741,14 @@ footer.note{
     renderControls();
     renderTable();
     $('#schemaVersion').textContent = `schema v${data.schema_version}`;
+
+    $('#saveHistoryBtn').style.display = historyEnabled ? 'inline' : 'none';
+    if(historyEnabled){
+      $('#dashboardHistoryStatus').textContent = 'Recording…';
+      recordRunToHistory(data);
+    } else {
+      $('#dashboardHistoryStatus').textContent = '';
+    }
   }
 
   function renderMeta(){
@@ -820,6 +991,22 @@ footer.note{
     loadPanel.style.display = 'block';
     clearError();
   });
+
+  $('#historyToggle').addEventListener('change', e => {
+    historyEnabled = e.target.checked;
+    $('#historySub').style.display = historyEnabled ? 'block' : 'none';
+    if(historyEnabled && !historyLoadedFromFile){
+      setHistoryStatus('Starting fresh — no history file loaded.');
+    }
+  });
+
+  $('#loadHistoryBtn').addEventListener('click', () => $('#historyFileInput').click());
+  $('#historyFileInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if(file) importHistoryFile(file);
+  });
+
+  $('#saveHistoryBtn').addEventListener('click', exportHistoryFile);
 
   ['dragover','dragenter'].forEach(evt =>
     loadPanel.addEventListener(evt, e => { e.preventDefault(); loadPanel.classList.add('dragover'); })
