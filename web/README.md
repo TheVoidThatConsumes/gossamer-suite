@@ -1,8 +1,7 @@
 # Web — Gossamer findings dashboard
 
 Renders `gossamer audit --json` output as a findings table, severity
-breakdown, and CI gate readout. See `../DECISIONS.md` for the full design
-rationale.
+breakdown, and CI gate readout.
 
 ## Usage
 
