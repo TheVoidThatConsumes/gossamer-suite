@@ -2,10 +2,11 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from .aggregate import aggregate, gate_passed, SEVERITIES
 from .registry import REGISTRY, installed_tools, missing_tools
-from .validate import validate_file
+from .validate import validate_file, detect_schema_kind
 
 
 def cmd_audit(args) -> int:
@@ -39,11 +40,28 @@ def cmd_status(args) -> int:
 
 
 def cmd_validate_schema(args) -> int:
-    errors = validate_file(args.file)
+    # kind=None means auto-detect (aggregate vs. single-tool envelope) --
+    # explicit --kind is for CI callers that already know which shape
+    # they're checking and don't want to rely on detection.
+    kind = args.kind
+    errors = validate_file(args.file, kind=kind)
+
+    if kind is None:
+        # Report which shape was actually validated against, since
+        # auto-detection is invisible otherwise and that's exactly the
+        # kind of silent mismatch that caused the Web/aggregate bug.
+        try:
+            report = json.loads(Path(args.file).read_text())
+            kind = detect_schema_kind(report)
+        except Exception:
+            kind = "tool"  # fall back to whatever validate_file already tried
+
+    schema_label = "aggregate-report" if kind == "aggregate" else "finding-envelope"
+
     if not errors:
-        print(f"valid: {args.file} conforms to the finding-envelope schema")
+        print(f"valid: {args.file} conforms to the {schema_label} schema")
         return 0
-    print(f"invalid: {args.file}\n")
+    print(f"invalid: {args.file} (checked against {schema_label} schema)\n")
     for e in errors:
         print(f"  - {e}")
     return 1
@@ -99,8 +117,14 @@ def main() -> int:
     p_status = sub.add_parser("status", help="show which suite tools are installed")
     p_status.set_defaults(func=cmd_status)
 
-    p_val = sub.add_parser("validate-schema", help="validate a --json report against the shared finding schema")
+    p_val = sub.add_parser("validate-schema", help="validate a --json report against a shared Gossamer schema")
     p_val.add_argument("file", help="path to a JSON report file")
+    p_val.add_argument(
+        "--kind", choices=["tool", "aggregate"], default=None,
+        help="which schema to validate against: 'tool' for a single suite tool's own "
+             "--json output (finding-envelope.schema.json), 'aggregate' for `gossamer "
+             "audit --json` output (aggregate-report.schema.json). Default: auto-detect."
+    )
     p_val.set_defaults(func=cmd_validate_schema)
 
     args = parser.parse_args()
