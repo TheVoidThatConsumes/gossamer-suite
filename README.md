@@ -1,6 +1,6 @@
 # Gossamer Suite
 
-Lightweight, composable supply chain security tools — secrets, pipeline integrity, dependency risk — sharing one JSON schema and a unified CLI.
+A collection of lightweight & composable supply chain security tools sharing a unified JSON schema and CLI.
 
 | | |
 |---|---|
