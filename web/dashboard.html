@@ -613,6 +613,16 @@ footer.note{
   }
 
   async function recordRunToHistory(env){
+    // NOTE: run_timestamp is part of the UNIQUE(finding_id, location,
+    // run_timestamp) constraint below, so history correctness depends on
+    // env.timestamp being both present and unique per aggregate() call.
+    // True today -- aggregate.py sets it once via
+    // datetime.now(timezone.utc).isoformat() per invocation -- but this is
+    // an implicit dependency Web has on that behavior. If aggregate.py
+    // ever re-serves a cached report without a fresh timestamp, two
+    // distinct runs could collide under INSERT OR IGNORE and the second
+    // run's findings would silently fail to record. Not a problem now;
+    // just flagging the coupling so it isn't rediscovered the hard way.
     try{
       await ensureSqlJsLoaded();
       if(!historyDb){ historyDb = new SQL.Database(); }
