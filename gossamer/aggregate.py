@@ -30,6 +30,7 @@ def run_tool(spec: ToolSpec, repo: str) -> dict:
             capture_output=True,
             text=True,
             timeout=300,
+            stdin=subprocess.DEVNULL,
         )
     except FileNotFoundError:
         return _error_envelope(spec, "not installed")
