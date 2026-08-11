@@ -2,7 +2,7 @@
   "$comment": "Controlled vocabulary for the `category` field in the finding schema. Add new slugs here before a tool starts emitting them, so categories never drift into per-tool synonyms.",
   "categories": [
     { "slug": "secret-exposure", "description": "Credential or secret found in source, history, or config.", "used_by": ["tokenwatch"] },
-    { "slug": "pull-request-target", "description": "Workflow checks out untrusted code with elevated permissions.", "used_by": ["pipewatch"] },
+    { "slug": "scan-coverage-gap", "description": "Tool could not scan its full intended scope (e.g. history truncated by a shallow clone) -- findings and clean results from this run may be incomplete.", "used_by": ["tokenwatch"] },
     { "slug": "script-injection", "description": "User-controlled input reaches a shell command unsanitized.", "used_by": ["pipewatch"] },
     { "slug": "permission-misconfig", "description": "Overly broad or missing permission scoping.", "used_by": ["pipewatch"] },
     { "slug": "mutable-pin", "description": "Reference not locked to an immutable commit SHA or digest.", "used_by": ["pipewatch"] },
