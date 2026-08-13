@@ -19,6 +19,10 @@
     { "slug": "dependency-outdated", "description": "A newer version exists as of last refresh, with no confirmed active-exploit signal (see known-vulnerability/actively-exploited for that).", "used_by": ["vsac"] },
     { "slug": "dependency-stale", "description": "No release activity for an extended period (as of last refresh) -- a hygiene signal, not a security finding on its own.", "used_by": ["vsac"] },
     { "slug": "lookup-error", "description": "A refresh-time fetch (OSV or registry) failed and was recorded in cache -- data is unavailable, not clean.", "used_by": ["vsac"] },
-    { "slug": "coverage-gap", "description": "Package has no local-cache entry at all. Not a severity-scale finding; always forces a non-zero exit and is excluded from aggregate/rollup scores.", "used_by": ["vsac", "pipewatch"] }
+    { "slug": "coverage-gap", "description": "Package has no local-cache entry at all. Not a severity-scale finding; always forces a non-zero exit and is excluded from aggregate/rollup scores.", "used_by": ["vsac", "pipewatch"] },
+    { "slug": "pull-request-target", "description": "pull_request_target trigger checks out and executes PR head code with base-branch write permissions.", "used_by": ["pipewatch"] },
+    { "slug": "workflow-step-tampering", "description": "A pipeline step was added, removed, or its fingerprint changed since baseline.", "used_by": ["pipewatch"] },
+    { "slug": "self-hosted-runner", "description": "Job runs on a self-hosted (non-GitHub-managed) runner.", "used_by": ["pipewatch"] },
+    { "slug": "pipeline-file-change", "description": "A tracked pipeline file changed from baseline with no more specific category explaining the change (includes cases where the current version could not be parsed for step-level analysis).", "used_by": ["pipewatch"] }
   ]
 }
