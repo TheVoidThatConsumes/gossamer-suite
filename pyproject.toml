@@ -21,6 +21,9 @@ full = ["gossamer-suite[tokenwatch,pipewatch]"]
 [project.scripts]
 gossamer = "gossamer.cli:main"
 
+[tool.hatch.build.targets.wheel]
+packages = ["gossamer"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
