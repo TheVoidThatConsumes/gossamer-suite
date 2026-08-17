@@ -1,0 +1,19 @@
+name: tokenwatch
+
+on: [push, pull_request]
+
+jobs:
+  tokenwatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # full history — needed for --history scan
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: run tokenwatch
+        # path is relative to repo root — update this if you move tokenwatch
+        run: python tokenwatch/main.py scan . --history
