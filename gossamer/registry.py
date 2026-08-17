@@ -32,7 +32,12 @@ REGISTRY: dict[str, ToolSpec] = {
         audit_args=("audit", "--json"),
         id_prefix="PW-",
     ),
-    # "vsac": ToolSpec(name="vsac", command="vsac", audit_args=("scan", "--json"), id_prefix="VS-"),
+    "vsac": ToolSpec(
+        name="vsac",
+        command="vsac",
+        audit_args=("scan", "--json"),
+        id_prefix="VS-"),
+    
     # "molt": ToolSpec(name="molt", command="molt", audit_args=("check", "--json"), id_prefix="ML-"),
 }
 
