@@ -29,6 +29,11 @@ gossamer = "gossamer.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["gossamer"]
+# validate.py loads the schemas at runtime from site-packages/schema/
+# (SCHEMA_DIR = Path(__file__).parent.parent / "schema") -- the wheel must
+# ship them or pip-installed `gossamer validate-schema` fails with
+# FileNotFoundError. Source-tree checkouts read the same dir.
+force-include = { "schema" = "schema" }
 
 [build-system]
 requires = ["hatchling"]
