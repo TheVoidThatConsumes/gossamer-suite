@@ -70,7 +70,7 @@ pip install gossamer-suite[tokenwatch,pipewatch,vsac]
 
 `gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
 
-**Requirements:** Python 3.12+ for the meta-package itself (individual tools support older: tokenwatch 3.9+, pipewatch/vsac 3.10+); `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
+**Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
 
 ---
 
