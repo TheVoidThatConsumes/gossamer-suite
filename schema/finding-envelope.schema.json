@@ -50,7 +50,8 @@
         "HIGH": { "type": "integer", "minimum": 0 },
         "MEDIUM": { "type": "integer", "minimum": 0 },
         "LOW": { "type": "integer", "minimum": 0 },
-        "INFO": { "type": "integer", "minimum": 0 }
+        "INFO": { "type": "integer", "minimum": 0 },
+        "non_scored_count": { "type": "integer", "minimum": 0 }
       }
     },
     "finding": {
@@ -85,6 +86,10 @@
         "evidence": {
           "type": "string",
           "description": "Supporting detail — diff, fingerprint, matched pattern."
+        },
+        "non_scored": {
+          "type": "boolean",
+          "description": "True if this finding's severity is a schema-required placeholder rather than a real risk assessment -- signals that meaningful evaluation could not proceed for this finding's scope (e.g. no cache entry, no baseline, declined manifest format). Absent or false means this finding participates in normal severity-based gating."
         }
       }
     }

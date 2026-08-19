@@ -74,6 +74,8 @@ def aggregate(repo: str = ".") -> dict:
             summary[s] += report.get("summary", {}).get(s, 0)
         summary["total"] += report.get("summary", {}).get("total", len(findings))
 
+    summary["non_scored_count"] = sum(1 for f in all_findings if f.get("non_scored") is True)
+
     return {
         "schema_version": "1.0",
         "suite": "gossamer",
@@ -88,7 +90,17 @@ def aggregate(repo: str = ".") -> dict:
 
 
 def gate_passed(report: dict, threshold: str = "HIGH") -> bool:
-    """True if no findings at or above the threshold severity."""
+    """True if no findings at or above the threshold severity, AND no
+    non-scored findings exist anywhere in the report. A non-scored finding
+    means meaningful evaluation didn't happen for that finding's scope
+    (e.g. no cache entry, no baseline, a declined manifest format) --
+    fail-closed here regardless of severity threshold, same principle
+    already applied per-tool in VSac's and pipewatch's own exit-code
+    policies. Without this check, a repo that was never meaningfully
+    evaluated (all findings coverage-gap/placeholder-severity) could
+    report a passing gate."""
     idx = SEVERITIES.index(threshold)
     blocking = SEVERITIES[: idx + 1]
-    return all(report["summary"].get(s, 0) == 0 for s in blocking)
+    severity_ok = all(report["summary"].get(s, 0) == 0 for s in blocking)
+    non_scored_ok = report["summary"].get("non_scored_count", 0) == 0
+    return severity_ok and non_scored_ok
