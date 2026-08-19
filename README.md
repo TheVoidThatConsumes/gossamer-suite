@@ -4,7 +4,7 @@ A collection of lightweight & composable supply chain security tools sharing a u
 
 | | |
 |---|---|
-| **Status** | Early — two suite members live, backbone (this repo) in progress |
+| **Status** | Early — three suite members live, core CLI/schema/aggregate/validation in place |
 | **License** | Apache 2.0 (code) · CC BY 4.0 (documentation) |
 | **Language** | Python 3.12+ |
 | **Maintainer** | David Obi ([@TheVoidThatConsumes](https://github.com/TheVoidThatConsumes)) |
@@ -50,10 +50,10 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 |---|---|---|---|
 | [tokenwatch](https://github.com/TheVoidThatConsumes/tokenwatch) | Live | `tokenwatch-cli` | Git history scanning for committed secrets |
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
-| Molt | Planned | `molt-cli` | Configuration drift detection (Dockerfiles first) |
-| [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, SBOM, license compliance |
-| [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Planned | — | Signed, offline-consumable threat intelligence snapshot |
-| Web | Partial | `gossamer-suite[web]` | Unified findings dashboard |
+| Molt | Design phase | `molt-cli` | Configuration drift detection (canonicalization specs first: IAM JSON → Dockerfile → Kubernetes → nginx) |
+| [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
+| [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
+| Web | Phases 1–2 done | `gossamer-suite[web]` | Unified findings dashboard (backended mode remains) |
 
 Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and eventually Web.
 
@@ -70,7 +70,7 @@ pip install gossamer-suite[tokenwatch,pipewatch,vsac]
 
 `gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
 
-**Requirements:** Python 3.12+, `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
+**Requirements:** Python 3.12+ for the meta-package itself (individual tools support older: tokenwatch 3.9+, pipewatch/vsac 3.10+); `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
 
 ---
 
@@ -84,11 +84,13 @@ gossamer audit --gate CRITICAL     # exit non-zero if any CRITICAL finding exist
 gossamer tokenwatch --history      # pass arguments through to an individual tool
 ```
 
-CI gate pattern:
+CI gate pattern (checking the fail-closed gate yourself, e.g. without relying on the exit code):
 
 ```bash
-gossamer audit --gate HIGH --json | jq -e '.summary.CRITICAL == 0'
+gossamer audit --gate HIGH --json | jq -e '.summary.CRITICAL == 0 and (.summary.non_scored_count // 0) == 0'
 ```
+
+`--gate` itself already fails closed: any `non_scored` finding (coverage gap, declined manifest — a scope that was never meaningfully evaluated) fails the gate at any threshold.
 
 A tool that isn't installed is skipped, not treated as an error — `gossamer audit` runs against whatever subset of the suite is present.
 
@@ -131,7 +133,7 @@ Each tool validates its own `--json` output against this schema in CI, so drift 
 
 ## Architecture
 
-Every suite member is fully offline by default. Exactly one optional integration point — VSac's digest mode, consuming a signed snapshot from `gossamer-threat-feed` — touches the public internet, and only when explicitly enabled. `gossamer-threat-feed` itself stands alone: it requires no Gossamer installation to publish or be consumed, and nothing in this suite requires it to exist.
+Every suite member is fully offline in the integrated scan path — `gossamer audit` never passes a network-using flag (pipewatch's standalone `pin-audit --verify-shas`, an opt-in GitHub API check, is never invoked by the suite). Exactly one optional integration point — VSac's digest mode, consuming a signed snapshot from `gossamer-threat-feed` — touches the public internet, and only when explicitly enabled. `gossamer-threat-feed` itself stands alone: it requires no Gossamer installation to publish or be consumed, and nothing in this suite requires it to exist.
 
 ```
 tokenwatch · pipewatch · Molt · VSac (local)     — fully offline, always
@@ -165,13 +167,13 @@ TheVoidThatConsumes/
 
 | Tool | Status | Next milestone |
 |---|---|---|
-| tokenwatch | Live | Suite branding pass |
-| pipewatch | Live | `v0.6.0` — `--ignore` flag for suppression |
-| gossamer-suite (this repo) | In progress | Finding-schema formalization, CI validation |
-| Molt | Planned | Dockerfile drift and misconfiguration (v1 scope) |
-| VSac | Planned | Local scanning tier, then digest mode |
-| gossamer-threat-feed | Planned | Signing pipeline and key distribution |
-| Web | Planned | Stateless dashboard, then optional backended mode |
+| tokenwatch | Live (0.7.0) | Suite branding pass |
+| pipewatch | Live (0.7.1) | — |
+| gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
+| Molt | Design phase | Canonicalization specs (IAM JSON → Dockerfile → Kubernetes → nginx), then `baseline.py` |
+| VSac | Live (0.3.0) | Digest tier (KEV/OSSF correlation), then license compliance |
+| gossamer-threat-feed | Unstarted — last in build sequence | Signing pipeline and key distribution |
+| Web | Phases 1–2 done | Backended mode via `gossamer-threat-feed` |
 
 ---
 
