@@ -64,6 +64,11 @@
       "description": "All findings from all successfully-run tools, merged. Individual findings do not carry their own \"tool\" field -- attribution is derived from the id prefix (see registry.py's id_prefix map), since finding-envelope.schema.json does not require or define one.",
       "items": { "$ref": "finding-envelope.schema.json#/$defs/finding" }
     },
-    "summary": { "$ref": "finding-envelope.schema.json#/$defs/summary" }
+    "summary": { "$ref": "finding-envelope.schema.json#/$defs/summary" },
+    "warnings": {
+      "type": "array",
+      "description": "Warnings forwarded from individual tool envelopes (e.g. tokenwatch's workflow-tamper signal), each prefixed with the emitting tool's name. Absent when no tool reported any.",
+      "items": { "type": "string" }
+    }
   }
 }

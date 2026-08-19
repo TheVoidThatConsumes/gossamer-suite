@@ -1,5 +1,5 @@
 {
-  "workflow_hash": "f7ce4d6b03c1e8f70e2eb9d350921f2f168a5be25a0390e3375ad9ff81dc4a32",
-  "entrypoint": "tokenwatch/main.py",
-  "generated": "2026-08-17T08:40:30.501858+00:00"
+  "workflow_hash": "fae48eeeaa47ea76036da8b578514a7be2cafbed604450e46a02ffe4755c4dd8",
+  "entrypoint": "pip",
+  "generated": "2026-08-19T07:20:24.125994+00:00"
 }

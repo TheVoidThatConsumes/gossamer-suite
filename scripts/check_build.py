@@ -10,9 +10,12 @@ Usage:
     python3 scripts/check_build.py
 """
 
+import ast
+import io
 import json
 import subprocess
 import sys
+import tokenize
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -126,10 +129,10 @@ def _():
     If this starts failing, something is special-casing a tool by name
     outside the registry, which defeats the point of having one.
 
-    Note: this is a crude string match, not AST-aware — it will sometimes
-    flag a comment or docstring that merely mentions a tool name as an
-    example, not real logic. Check the actual line before treating a
-    failure here as real; that's a two-second look, not a bug in the check.
+    Comments and docstrings are blanked out before matching: tool names in
+    prose (module docstrings, inline comments) are expected and fine. What
+    this flags is executable code or non-docstring string literals (CLI
+    output, error messages) that special-case a tool by name.
     """
     tool_names = ["tokenwatch", "pipewatch", "vsac", "molt"]
     offenders = []
@@ -137,10 +140,58 @@ def _():
         if pyfile.name == "registry.py":
             continue
         text = pyfile.read_text()
+        stripped = _strip_comments_and_docstrings(text)
         for name in tool_names:
-            if name in text.lower():
+            if name in stripped.lower():
                 offenders.append(f"{pyfile.name} mentions '{name}'")
     assert not offenders, "; ".join(offenders)
+
+
+def _strip_comments_and_docstrings(text: str) -> str:
+    """Blank out comment and docstring spans so a substring match over the
+    result only sees executable code and non-docstring string literals.
+
+    Best-effort: if tokenization or parsing fails for any reason, the raw
+    text is returned unchanged and the plain match still applies."""
+    lines = list(text.splitlines(keepends=True))
+
+    def blank(start_row, start_col, end_row, end_col):
+        # 1-indexed rows, 0-indexed cols, end exclusive
+        if start_row == end_row:
+            line = lines[start_row - 1]
+            lines[start_row - 1] = line[:start_col] + " " * (end_col - start_col) + line[end_col:]
+        else:
+            line = lines[start_row - 1]
+            lines[start_row - 1] = line[:start_col] + " " * (len(line) - start_col)
+            for r in range(start_row, end_row - 1):
+                lines[r] = " " * len(lines[r])
+            line = lines[end_row - 1]
+            tail = min(end_col, len(line))
+            lines[end_row - 1] = " " * tail + line[end_col:]
+
+    # 1. comments (single-line tokens)
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type == tokenize.COMMENT:
+                blank(tok.start[0], tok.start[1], tok.end[0], tok.end[1])
+    except (tokenize.TokenError, IndentationError):
+        pass  # fall back to raw text
+
+    # 2. docstrings (module / function / class)
+    try:
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if not node.body:
+                    continue
+                first = node.body[0]
+                if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) \
+                        and isinstance(first.value.value, str):
+                    blank(first.lineno, first.col_offset, first.end_lineno, first.end_col_offset)
+    except SyntaxError:
+        pass
+
+    return "".join(lines)
 
 
 @check("no network-related imports outside validate/aggregate's subprocess use")

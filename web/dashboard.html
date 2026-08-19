@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Web — Gossamer Findings Dashboard</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+/* No @import from Google Fonts on purpose: the dashboard's contract is
+   "nothing is sent anywhere", which a webfont request to Google would
+   break (IP + UA leak on every load). The stacks below fall back to
+   system fonts when the named fonts aren't installed locally. */
 
 :root{
   --bg:#12151b;
@@ -579,6 +582,12 @@ footer.note{
       if(window.initSqlJs){ resolve(); return; }
       const s = document.createElement('script');
       s.src = SQLJS_CDN_BASE + 'sql-wasm.js';
+      // SRI from cdnjs (sha512, computed at pin time for 1.10.3). Note the
+      // .wasm file itself is fetched by sql.js internally and can't carry an
+      // integrity attribute from here — the loader script is integrity-
+      // checked, and the wasm comes from the same pinned CDN path.
+      s.integrity = 'sha512-+6Q7hv5pGUBXOuHWw8OdQx3ac7DzM3oJhYqz7SHDku0yl9EBdMqegoPed4GsHRoNF/VQYK2LTYewAIEBrEf/3w==';
+      s.crossOrigin = 'anonymous';
       s.onload = resolve;
       s.onerror = () => reject(new Error('Could not load sql.js from the CDN — check network access, or history tracking is unavailable this session.'));
       document.head.appendChild(s);
@@ -789,6 +798,9 @@ footer.note{
       const list = d.errors.map(e => `<b>${escapeHtml(e.tool)}</b> — ${escapeHtml(e.reason)}`).join('; ');
       parts.push(`<div class="notice notice-warn">Ran but failed to report: ${list}</div>`);
     }
+    if(d.warnings && d.warnings.length){
+      parts.push(`<div class="notice notice-warn">${d.warnings.map(escapeHtml).join('; ')}</div>`);
+    }
     let host = $('#noticeHost');
     if(!host){
       host = document.createElement('div');
@@ -799,15 +811,25 @@ footer.note{
   }
 
   function renderGate(){
+    // Must mirror aggregate.gate_passed(report, "HIGH") in gossamer/aggregate.py:
+    // fail on CRITICAL/HIGH findings AND on any non-scored finding (a
+    // non-scored finding means meaningful evaluation didn't happen for that
+    // finding's scope -- fail-closed regardless of severity threshold).
     const s = envelope.summary;
     const gateEl = $('#gate');
-    const pass = (s.CRITICAL||0) === 0 && (s.HIGH||0) === 0;
+    const blocking = SEV_ORDER.slice(0, 2);  // CRITICAL, HIGH
+    const blockingCount = blocking.reduce((acc, k) => acc + (s[k]||0), 0);
+    const nonScored = s.non_scored_count || 0;
+    const pass = blockingCount === 0 && nonScored === 0;
     gateEl.classList.remove('pass','fail');
     gateEl.classList.add(pass ? 'pass' : 'fail');
     $('#gateText').textContent = pass ? 'Pass' : 'Fail';
+    const reasons = [];
+    if(blockingCount > 0) reasons.push(`${s.CRITICAL||0} critical, ${s.HIGH||0} high — blocking`);
+    if(nonScored > 0) reasons.push(`${nonScored} non-scored finding(s) — evaluation incomplete`);
     $('#gateReason').textContent = pass
-      ? `No critical or high severity findings (${s.total} total)`
-      : `${s.CRITICAL||0} critical, ${s.HIGH||0} high — blocking`;
+      ? `No critical or high severity findings, none non-scored (${s.total} total)`
+      : reasons.join('; ');
   }
 
   function renderThread(){

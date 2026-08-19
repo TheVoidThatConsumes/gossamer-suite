@@ -40,7 +40,14 @@ def run_tool(spec: ToolSpec, repo: str) -> dict:
     try:
         envelope = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        return _error_envelope(spec, f"non-JSON output (exit {proc.returncode})")
+        reason = f"non-JSON output (exit {proc.returncode})"
+        # stderr is otherwise dropped, and its tail is usually the fastest
+        # way to see why a tool failed to produce an envelope (e.g. pipewatch's
+        # "no baseline set" error before it had a --json path).
+        stderr_tail = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()][-3:]
+        if stderr_tail:
+            reason += f": {'; '.join(stderr_tail)[:300]}"
+        return _error_envelope(spec, reason)
 
     envelope.setdefault("tool", spec.name)
     return envelope
@@ -61,19 +68,28 @@ def aggregate(repo: str = ".") -> dict:
     reports = [run_tool(spec, repo) for spec in tools]
 
     all_findings = []
-    summary = {s: 0 for s in SEVERITIES} | {"total": 0}
     errors = []
+    warnings = []
 
     for report in reports:
+        tool_name = report.get("tool", "?")
         if report.get("error"):
-            errors.append({"tool": report["tool"], "reason": report["error"]})
+            errors.append({"tool": tool_name, "reason": report["error"]})
             continue
-        findings = report.get("findings", [])
-        all_findings.extend(findings)
-        for s in SEVERITIES:
-            summary[s] += report.get("summary", {}).get(s, 0)
-        summary["total"] += report.get("summary", {}).get("total", len(findings))
+        all_findings.extend(report.get("findings", []))
+        for w in report.get("warnings", []):
+            warnings.append(f"{tool_name}: {w}")
 
+    # Counts are recomputed from the merged findings rather than summed from
+    # each tool's own summary -- a stale or inconsistent tool summary would
+    # otherwise be carried into the aggregate report (and its gate) verbatim.
+    # This also keeps the severity buckets, `total`, and `non_scored_count`
+    # provably consistent with the findings list they describe.
+    summary = {s: 0 for s in SEVERITIES} | {"total": len(all_findings)}
+    for f in all_findings:
+        sev = f.get("severity")
+        if sev in summary:  # unknown severities stay uncounted, never crash
+            summary[sev] += 1
     summary["non_scored_count"] = sum(1 for f in all_findings if f.get("non_scored") is True)
 
     return {
@@ -84,6 +100,7 @@ def aggregate(repo: str = ".") -> dict:
         "tools_run": [t.name for t in tools],
         "tools_missing": [t.name for t in missing_tools()],
         "errors": errors,
+        "warnings": warnings,
         "findings": all_findings,
         "summary": summary,
     }

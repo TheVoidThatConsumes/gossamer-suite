@@ -36,7 +36,7 @@ egress, consistent with the rest of the suite being offline-first.
 import json
 from pathlib import Path
 
-from jsonschema import Draft202012Validator, RefResolver
+from jsonschema import Draft202012Validator, FormatChecker, RefResolver
 from jsonschema.exceptions import ValidationError
 
 SCHEMA_DIR = Path(__file__).parent.parent / "schema"
@@ -70,7 +70,9 @@ def _build_validator(schema: dict) -> Draft202012Validator:
         AGGREGATE_SCHEMA_FILE: aggregate_schema,
     }
     resolver = RefResolver.from_schema(schema, store=store)
-    return Draft202012Validator(schema, resolver=resolver)
+    # FormatChecker makes `format: date-time` actually enforceable --
+    # without it jsonschema silently ignores every `format` keyword.
+    return Draft202012Validator(schema, resolver=resolver, format_checker=FormatChecker())
 
 
 def detect_schema_kind(report: dict) -> str:

@@ -75,3 +75,23 @@ so both single-tool and aggregate reports can carry it without needing two separ
   report visibility. VSac and pipewatch's own standalone `--json` exit codes are unaffected.
 - No retroactive requirement that every tool adopt `non_scored` — it's opt-in per finding, and a
   tool with no non-severity-scale categories (tokenwatch, currently) has no reason to ever set it.
+---
+
+## Addendum (Aug 19 2026) — `non_scored` is now emitted by real tools
+
+The mechanism above is no longer latent: as of this date, two suite
+members emit `non_scored: true` on their non-severity-scale findings,
+closing the "never-evaluated repo passes the gate" bug with real traffic:
+
+- **VSac**: `coverage-gap` findings always carry `non_scored: true`; a
+  declined-manifest `lookup-error` (the synthetic finding from
+  `_emit_unsupported_manifest`, marked `declined_manifest: true`) carries
+  it too. A refresh-failure `lookup-error` remains scored (MEDIUM) — per
+  the per-finding distinction locked in this document. (vsac/schema.py
+  `_is_non_scored`.)
+- **pipewatch**: the baseline-missing path (previously a bare stderr
+  string under `--json`) now emits a coverage-gap envelope
+  (`PW-GAP-001`, non_scored, exit 1) — see pipewatch's Addendum 4.
+
+tokenwatch still has no non-severity-scale category and never sets the
+field, unchanged from the "Not in scope" note above.

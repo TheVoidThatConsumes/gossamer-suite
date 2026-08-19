@@ -33,7 +33,12 @@
       "type": "array",
       "items": { "$ref": "#/$defs/finding" }
     },
-    "summary": { "$ref": "#/$defs/summary" }
+    "summary": { "$ref": "#/$defs/summary" },
+    "warnings": {
+      "type": "array",
+      "description": "Optional tool-level warnings for this run -- integrity or completeness signals that are not findings but should not be silent (e.g. 'workflow tamper detected'). Forwarded by `gossamer audit` into the aggregate report's warnings list with the tool name prefixed.",
+      "items": { "type": "string" }
+    }
   },
   "$defs": {
     "severity": {

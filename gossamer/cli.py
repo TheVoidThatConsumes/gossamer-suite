@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,12 @@ from .validate import validate_file, detect_schema_kind
 
 
 def cmd_audit(args) -> int:
+    # Fail loudly on a bad --repo path instead of letting subprocess raise
+    # FileNotFoundError inside run_tool, which would misreport every tool
+    # as "not installed".
+    if not os.path.isdir(args.repo):
+        print(f"error: repo not found: {args.repo}", file=sys.stderr)
+        return 2
     report = aggregate(repo=args.repo)
 
     if args.json:
@@ -94,6 +101,8 @@ def _print_human(report: dict) -> None:
     )
     for e in report["errors"]:
         print(f"  ! {e['tool']} failed: {e['reason']}", file=sys.stderr)
+    for w in report.get("warnings", []):
+        print(f"  ! {w}", file=sys.stderr)
 
 
 def main() -> int:

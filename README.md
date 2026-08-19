@@ -51,9 +51,9 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [tokenwatch](https://github.com/TheVoidThatConsumes/tokenwatch) | Live | `tokenwatch-cli` | Git history scanning for committed secrets |
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
 | Molt | Planned | `molt-cli` | Configuration drift detection (Dockerfiles first) |
-| VSac | Planned | `vsac-cli` | Dependency CVE scanning, SBOM, license compliance |
+| [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, SBOM, license compliance |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Planned | — | Signed, offline-consumable threat intelligence snapshot |
-| Web | Planned | `gossamer-suite[web]` | Unified findings dashboard |
+| Web | Partial | `gossamer-suite[web]` | Unified findings dashboard |
 
 Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and eventually Web.
 
@@ -64,7 +64,8 @@ Each tool is maintained in its own repository with independent versioning. This 
 ```bash
 pip install tokenwatch-cli
 pip install pipewatch-cli
-pip install gossamer-suite[tokenwatch,pipewatch]
+pip install vsac
+pip install gossamer-suite[tokenwatch,pipewatch,vsac]
 ```
 
 `gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
@@ -122,6 +123,7 @@ Every tool emits findings in one shape:
 | `severity` | string | `CRITICAL` \| `HIGH` \| `MEDIUM` \| `LOW` \| `INFO` |
 | `category` | string | Machine-readable slug, drawn from a shared taxonomy |
 | `location` | string | File, line, or step reference |
+| `non_scored` | bool | Optional. True when the severity is a schema-required placeholder rather than a real risk assessment (e.g. nothing was evaluated for this finding's scope). Fail-closed: any non-scored finding fails `gossamer audit --gate` regardless of threshold |
 
 Each tool validates its own `--json` output against this schema in CI, so drift is caught before it reaches `gossamer audit` or Web.
 
