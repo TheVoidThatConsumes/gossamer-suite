@@ -23,6 +23,11 @@
     { "slug": "dependency-outdated", "description": "A newer version exists as of last refresh, with no confirmed active-exploit signal (see known-vulnerability/actively-exploited for that).", "used_by": ["vsac"] },
     { "slug": "dependency-stale", "description": "No release activity for an extended period (as of last refresh) -- a hygiene signal, not a security finding on its own.", "used_by": ["vsac"] },
     { "slug": "lookup-error", "description": "A refresh-time fetch (OSV or registry) failed and was recorded in cache -- data is unavailable, not clean. Also used for a recognized-but-unsupported dependency manifest format (e.g. Poetry-style pyproject.toml), where VSac knows a manifest is present but cannot parse it.", "used_by": ["vsac"] },
-    { "slug": "coverage-gap", "description": "The tool had nothing to evaluate against for this target (e.g. no local-cache entry, no baseline configured). Not a severity-scale finding; always forces a non-zero exit and is excluded from aggregate/rollup scores.", "used_by": ["vsac", "pipewatch"] }
+    { "slug": "coverage-gap", "description": "The tool had nothing to evaluate against for this target (e.g. no local-cache entry, no baseline configured). Not a severity-scale finding; always forces a non-zero exit and is excluded from aggregate/rollup scores.", "used_by": ["vsac", "pipewatch"] },
+    { "slug": "network-threat", "description": "A network intrusion-detection signature fired (Suricata alert) with no more specific network category.", "used_by": ["ocelli"] },
+    { "slug": "network-exfiltration", "description": "Traffic consistent with data exfiltration or sensitive-information disclosure over the network.", "used_by": ["ocelli"] },
+    { "slug": "network-privilege-escalation", "description": "Network activity indicating an attempt to gain elevated privileges.", "used_by": ["ocelli"] },
+    { "slug": "network-scan", "description": "Reconnaissance or port/network scanning detected.", "used_by": ["ocelli"] },
+    { "slug": "malware-traffic", "description": "Traffic associated with malware or a network trojan.", "used_by": ["ocelli"] }
   ]
 }

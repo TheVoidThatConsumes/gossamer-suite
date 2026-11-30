@@ -35,6 +35,81 @@
   --display:'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
 }
 
+/* ---------- SIEM theme (body[data-theme="siem"]) ----------
+   Cool blue/cyan "network ops" palette vs. the supply-chain mint/neutral
+   default. Same severity semantics, different accent + surface tint. */
+body[data-theme="siem"]{
+  --bg:#0b1020;
+  --surface:#12182b;
+  --surface-2:#1a2138;
+  --line:#2b3550;
+  --line-soft:#232c44;
+  --ink:#e6ecf7;
+  --ink-dim:#93a0bd;
+  --ink-faint:#5d6a8c;
+  --thread:#5aa9ff;
+  --crit:#f85149;
+  --crit-bg:#2a1316;
+  --high:#f0883e;
+  --high-bg:#2a1d12;
+  --med:#d29922;
+  --med-bg:#2a2212;
+  --low:#3fb950;
+  --low-bg:#11261a;
+  --info:#79c0ff;
+  --info-bg:#12223a;
+}
+body[data-theme="siem"] ::selection{background:var(--thread);color:#06121f;}
+
+/* ---------- view tabs ---------- */
+.tabs{
+  display:flex;
+  gap:6px;
+  margin:20px 0 0;
+  border-bottom:1px solid var(--line);
+}
+.tab{
+  font-family:var(--mono);
+  font-size:12.5px;
+  font-weight:600;
+  letter-spacing:0.03em;
+  padding:9px 16px;
+  background:none;
+  border:none;
+  border-bottom:2px solid transparent;
+  color:var(--ink-dim);
+  cursor:pointer;
+  margin-bottom:-1px;
+}
+.tab:hover{color:var(--ink);}
+.tab.active{color:var(--thread);border-bottom-color:var(--thread);}
+
+/* ---------- SIEM event table ---------- */
+.event-type-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:3px 9px;
+  border-radius:4px;
+  font-size:10.5px;
+  font-weight:600;
+  letter-spacing:0.04em;
+  white-space:nowrap;
+  background:var(--surface-2);
+  color:var(--ink-dim);
+  border:1px solid var(--line);
+}
+.event-type-badge.alert{color:var(--crit);border-color:var(--crit);background:var(--crit-bg);}
+.event-type-badge.dns{color:var(--info);border-color:var(--info);background:var(--info-bg);}
+.event-type-badge.http{color:var(--thread);}
+.event-type-badge.tls{color:var(--low);}
+.event-type-badge.ssh{color:var(--med);}
+.event-type-badge.flow{color:var(--ink-dim);}
+.event-type-badge.finding{color:var(--high);}
+td.ts{white-space:nowrap;color:var(--ink-faint);font-size:11.5px;}
+td.src{color:var(--ink-dim);white-space:nowrap;font-size:11.5px;}
+td.host{color:var(--ink-faint);white-space:nowrap;font-size:11.5px;}
+td.summary{color:var(--ink);font-size:12.5px;}
+
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;}
 body{
@@ -398,6 +473,24 @@ td.category{color:var(--ink-dim);white-space:nowrap;}
 .paste-area .btn{margin-top:10px;}
 .err{color:var(--crit);font-size:12px;margin-top:10px;display:none;}
 
+.server-panel{
+  margin-top:20px;
+  padding-top:16px;
+  border-top:1px solid var(--line-soft);
+  text-align:left;
+  max-width:520px;
+  margin-left:auto;
+  margin-right:auto;
+}
+.server-actions{
+  display:flex;
+  gap:10px;
+  align-items:center;
+  margin-top:10px;
+}
+.server-actions .search{flex:1;min-width:0;}
+.server-actions .btn{padding:8px 14px;}
+
 .dashboard{display:none;}
 .top-actions{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-bottom:-6px;}
 .link-btn{
@@ -458,6 +551,12 @@ footer.note{
     </div>
   </div>
 
+  <!-- VIEW TABS -->
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-view="supply-chain">Supply Chain</button>
+    <button class="tab" data-view="siem">SIEM</button>
+  </div>
+
   <!-- LOAD STATE -->
   <div class="load-panel" id="loadPanel">
     <div class="load-title">Load a scan to render the dashboard</div>
@@ -473,6 +572,14 @@ footer.note{
       <button class="btn primary" id="pasteSubmit">Render</button>
     </div>
     <div class="err" id="errMsg"></div>
+
+    <div class="server-panel">
+      <div class="history-sub">Connect to an Ocelli server to pull live findings + SIEM events (fetch on request, nothing sent automatically).</div>
+      <div class="server-actions">
+        <input class="search" id="serverUrl" type="text" placeholder="https://127.0.0.1:8443">
+        <button class="btn" id="connectBtn">Connect</button>
+      </div>
+    </div>
 
     <div class="history-panel">
       <label class="history-toggle">
@@ -528,6 +635,37 @@ footer.note{
     </footer>
   </div>
 
+  <!-- SIEM DASHBOARD -->
+  <div class="dashboard" id="siemDashboard">
+    <div class="top-actions">
+      <span class="history-status" id="siemStatus"></span>
+      <button class="link-btn" id="siemLoadAnother">Load different data</button>
+    </div>
+
+    <div class="thread-section">
+      <div class="thread-title">Event type breakdown</div>
+      <div class="thread" id="siemThread"></div>
+    </div>
+
+    <div class="controls" id="siemControls"></div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="timestamp">Time<span class="arrow">▾</span></th>
+            <th data-key="event_type">Type<span class="arrow">▾</span></th>
+            <th data-key="source">Source<span class="arrow">▾</span></th>
+            <th data-key="host">Host<span class="arrow">▾</span></th>
+            <th data-key="summary">Summary<span class="arrow">▾</span></th>
+          </tr>
+        </thead>
+        <tbody id="siemTbody"></tbody>
+      </table>
+    </div>
+    <div class="count-line" id="siemCountLine"></div>
+  </div>
+
 </div>
 
 <script>
@@ -541,7 +679,8 @@ footer.note{
     'TW': 'tokenwatch',
     'PW': 'pipewatch',
     'VS': 'vsac',
-    'ML': 'molt'
+    'ML': 'molt',
+    'OC': 'ocelli'
   };
   function resolveTool(finding){
     const prefix = (finding.id || '').split('-')[0];
@@ -1055,6 +1194,197 @@ footer.note{
   });
 
   const SAMPLE_ENVELOPE = {"schema_version": "1.0", "suite": "gossamer", "timestamp": "2026-08-05T09:50:41.397868+00:00", "repo": "github.com/example-org/example-service", "tools_run": ["tokenwatch", "pipewatch"], "tools_missing": ["vsac", "molt"], "errors": [], "findings": [{"id": "PW-PULL-001", "severity": "CRITICAL", "category": "pull-request-target", "title": "Pull request target detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_0/file_0.py:10", "evidence": "matched pattern in scan pass 0"}, {"id": "PW-INVALID-002", "severity": "LOW", "category": "invalid-pin", "title": "Invalid pin detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_1/file_1.py:11", "evidence": "matched pattern in scan pass 1"}, {"id": "PW-WORKFLOW-003", "severity": "LOW", "category": "workflow-chain", "title": "Workflow chain detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_2/file_2.py:12", "evidence": "matched pattern in scan pass 2"}, {"id": "PW-PULL-004", "severity": "INFO", "category": "pull-request-target", "title": "Pull request target detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_3/file_3.py:13", "evidence": "matched pattern in scan pass 3"}, {"id": "PW-MUTABLE-005", "severity": "INFO", "category": "mutable-pin", "title": "Mutable pin detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_4/file_4.py:14", "evidence": "matched pattern in scan pass 4"}, {"id": "PW-RUNNER-006", "severity": "HIGH", "category": "runner-drift", "title": "Runner drift detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_5/file_5.py:15", "evidence": "matched pattern in scan pass 5"}, {"id": "PW-MUTABLE-007", "severity": "LOW", "category": "mutable-pin", "title": "Mutable pin detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_6/file_6.py:16", "evidence": "matched pattern in scan pass 6"}, {"id": "TW-SECRET-001", "severity": "CRITICAL", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_0/file_7.py:17", "evidence": "matched pattern in scan pass 7"}, {"id": "TW-SECRET-002", "severity": "LOW", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_1/file_8.py:18", "evidence": "matched pattern in scan pass 8"}, {"id": "TW-SECRET-003", "severity": "CRITICAL", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_2/file_9.py:19", "evidence": "matched pattern in scan pass 9"}, {"id": "TW-SECRET-004", "severity": "MEDIUM", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_3/file_10.py:20", "evidence": "matched pattern in scan pass 10"}, {"id": "PW-MUTABLE-008", "severity": "LOW", "category": "mutable-pin", "title": "Mutable pin detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_4/file_11.py:21", "evidence": "matched pattern in scan pass 11"}, {"id": "TW-SECRET-005", "severity": "CRITICAL", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_5/file_12.py:22", "evidence": "matched pattern in scan pass 12"}, {"id": "TW-SECRET-006", "severity": "INFO", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_6/file_13.py:23", "evidence": "matched pattern in scan pass 13"}, {"id": "PW-PERMISSION-009", "severity": "MEDIUM", "category": "permission-misconfig", "title": "Permission misconfig detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_0/file_14.py:24", "evidence": "matched pattern in scan pass 14"}, {"id": "PW-SCRIPT-010", "severity": "MEDIUM", "category": "script-injection", "title": "Script injection detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_1/file_15.py:25", "evidence": "matched pattern in scan pass 15"}, {"id": "TW-SECRET-007", "severity": "HIGH", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_2/file_16.py:26", "evidence": "matched pattern in scan pass 16"}, {"id": "TW-SECRET-008", "severity": "LOW", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_3/file_17.py:27", "evidence": "matched pattern in scan pass 17"}, {"id": "TW-SECRET-009", "severity": "LOW", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_4/file_18.py:28", "evidence": "matched pattern in scan pass 18"}, {"id": "TW-SECRET-010", "severity": "HIGH", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_5/file_19.py:29", "evidence": "matched pattern in scan pass 19"}, {"id": "TW-SECRET-011", "severity": "CRITICAL", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_6/file_20.py:30", "evidence": "matched pattern in scan pass 20"}, {"id": "PW-PERMISSION-011", "severity": "HIGH", "category": "permission-misconfig", "title": "Permission misconfig detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_0/file_21.py:31", "evidence": "matched pattern in scan pass 21"}, {"id": "PW-WORKFLOW-012", "severity": "LOW", "category": "workflow-chain", "title": "Workflow chain detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_1/file_22.py:32", "evidence": "matched pattern in scan pass 22"}, {"id": "TW-SECRET-012", "severity": "LOW", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_2/file_23.py:33", "evidence": "matched pattern in scan pass 23"}, {"id": "TW-SECRET-013", "severity": "MEDIUM", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_3/file_24.py:34", "evidence": "matched pattern in scan pass 24"}, {"id": "PW-PERMISSION-013", "severity": "LOW", "category": "permission-misconfig", "title": "Permission misconfig detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_4/file_25.py:35", "evidence": "matched pattern in scan pass 25"}, {"id": "TW-SECRET-014", "severity": "MEDIUM", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_5/file_26.py:36", "evidence": "matched pattern in scan pass 26"}, {"id": "TW-SECRET-015", "severity": "LOW", "category": "secret-exposure", "title": "Secret exposure detected", "description": "Full remediation guidance would go here, describing the finding and how to fix it.", "location": "src/module_6/file_27.py:37", "evidence": "matched pattern in scan pass 27"}], "summary": {"total": 28, "CRITICAL": 5, "HIGH": 4, "MEDIUM": 5, "LOW": 11, "INFO": 3}};
+  // ---- view switching (supply-chain vs SIEM) ----
+  const siemDashboard = $('#siemDashboard');
+  let siemEvents = [];
+  let siemFilters = new Set();
+  let siemSearchTerm = '';
+  let siemSortKey = 'timestamp';
+  let siemSortDir = -1;
+
+  function switchView(view){
+    const isSiem = view === 'siem';
+    document.body.dataset.theme = isSiem ? 'siem' : 'supply-chain';
+    $('#dashboard').style.display = (!isSiem && envelope) ? 'block' : 'none';
+    siemDashboard.style.display = (isSiem && siemEvents.length) ? 'block' : 'none';
+    document.querySelectorAll('.tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.view === view);
+    });
+  }
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => switchView(tab.dataset.view));
+  });
+
+  function validateEvents(data){
+    if(!data || !Array.isArray(data.events)){
+      throw new Error('Expected an Ocelli /events payload: {"events": [...]}.');
+    }
+    data.events.forEach((e, i) => {
+      if(!e || typeof e !== 'object') throw new Error(`Event at index ${i} is not an object.`);
+      if(!e.event_type) throw new Error(`Event at index ${i} missing event_type.`);
+    });
+    return data;
+  }
+
+  function summarizeEvent(e){
+    const d = e.data || {};
+    switch(e.event_type){
+      case 'alert': return (d.alert && d.alert.signature) || d.signature || 'alert';
+      case 'dns': { const q = (d.dns && (d.dns.query || d.dns.rrname)) || d.query; return q ? String(q) : 'dns'; }
+      case 'http': return (d.http && (d.http.url || d.http.hostname)) || d.url || 'http';
+      case 'tls': return (d.tls && (d.tls.sni || d.tls.subject)) || d.sni || 'tls';
+      case 'ssh': { const c = d.ssh && d.ssh.client; return (c && (c.software_version || c.proto_version)) || 'ssh'; }
+      case 'flow': {
+        const src = d.src_ip ? `${d.src_ip}:${d.src_port ?? ''}` : '';
+        const dst = d.dest_ip ? `${d.dest_ip}:${d.dest_port ?? ''}` : '';
+        return (src && dst) ? `${src} → ${dst}` : (src || dst || 'flow');
+      }
+      case 'finding': return d.title || 'finding';
+      case 'syslog': return d.message || 'syslog';
+      default: return e.event_type;
+    }
+  }
+
+  function renderSiem(data){
+    siemEvents = data.events;
+    siemFilters = new Set();
+    siemSearchTerm = '';
+    siemSortKey = 'timestamp';
+    siemSortDir = -1;
+    loadPanel.style.display = 'none';
+    $('#dashboard').style.display = 'none';
+    siemDashboard.style.display = 'block';
+    renderSiemThread();
+    renderSiemControls();
+    renderSiemTable();
+    switchView('siem');
+  }
+
+  function renderSiemThread(){
+    const counts = {};
+    siemEvents.forEach(e => { counts[e.event_type] = (counts[e.event_type]||0) + 1; });
+    const types = Object.keys(counts).sort((a,b) => counts[b] - counts[a]);
+    const max = Math.max(1, ...types.map(t => counts[t]));
+    const thread = $('#siemThread');
+    if(types.length === 0){
+      thread.innerHTML = '<div class="no-results">No events.</div>';
+      return;
+    }
+    thread.innerHTML = '<div class="thread-line"></div>' + types.map(t => {
+      const count = counts[t];
+      const size = 10 + Math.round((count/max) * 22);
+      const strandHeight = 66 - size/2;
+      return `
+        <div class="node ${t}" title="${count} ${t}">
+          <div class="node-strand" style="height:${Math.max(0,strandHeight)}px"></div>
+          <div class="node-bead" style="width:${size}px;height:${size}px;background:var(--thread)"></div>
+          <div class="node-count">${count}</div>
+          <div class="node-label">${t}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function renderSiemControls(){
+    const counts = {};
+    siemEvents.forEach(e => { counts[e.event_type] = (counts[e.event_type]||0) + 1; });
+    const types = Object.keys(counts).sort();
+    const controls = $('#siemControls');
+    controls.innerHTML = `
+      ${types.map(t => `<button class="chip" data-type="${t}" style="--chip-color:var(--thread)"><span class="swatch"></span>${t} (${counts[t]})</button>`).join('')}
+      <div class="spacer"></div>
+      <input class="search" id="siemSearchInput" type="text" placeholder="Filter by type, source, summary…">
+    `;
+    controls.querySelectorAll('.chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const t = chip.dataset.type;
+        if(siemFilters.has(t)) siemFilters.delete(t);
+        else siemFilters.add(t);
+        chip.classList.toggle('active');
+        renderSiemTable();
+      });
+    });
+    $('#siemSearchInput').addEventListener('input', e => {
+      siemSearchTerm = e.target.value.trim().toLowerCase();
+      renderSiemTable();
+    });
+  }
+
+  function getFilteredSiem(){
+    let list = siemEvents.slice();
+    if(siemFilters.size > 0){
+      list = list.filter(e => siemFilters.has(e.event_type));
+    }
+    if(siemSearchTerm){
+      list = list.filter(e =>
+        (e.event_type||'').toLowerCase().includes(siemSearchTerm) ||
+        (e.source||'').toLowerCase().includes(siemSearchTerm) ||
+        summarizeEvent(e).toLowerCase().includes(siemSearchTerm)
+      );
+    }
+    list.sort((a,b) => {
+      const av = (a[siemSortKey]||'').toString().toLowerCase();
+      const bv = (b[siemSortKey]||'').toString().toLowerCase();
+      if(av < bv) return -1 * siemSortDir;
+      if(av > bv) return 1 * siemSortDir;
+      return 0;
+    });
+    return list;
+  }
+
+  function renderSiemTable(){
+    const tbody = $('#siemTbody');
+    const list = getFilteredSiem();
+    if(list.length === 0){
+      tbody.innerHTML = `<tr><td colspan="5" class="no-results">No events match the current filters.</td></tr>`;
+    } else {
+      tbody.innerHTML = list.map(e => {
+        const ts = e.timestamp ? new Date(e.timestamp).toLocaleString(undefined, {dateStyle:'short', timeStyle:'medium'}) : '';
+        return `
+        <tr>
+          <td class="ts">${escapeHtml(ts)}</td>
+          <td><span class="event-type-badge ${escapeAttr(e.event_type)}">${escapeHtml(e.event_type)}</span></td>
+          <td class="src">${escapeHtml(e.source || '')}</td>
+          <td class="host">${escapeHtml(e.host || '')}</td>
+          <td class="summary">${escapeHtml(summarizeEvent(e))}</td>
+        </tr>`;
+      }).join('');
+    }
+    $('#siemCountLine').textContent = `Showing ${list.length} of ${siemEvents.length} events`;
+  }
+
+  document.querySelectorAll('#siemDashboard thead th').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.key;
+      if(siemSortKey === key) siemSortDir *= -1;
+      else { siemSortKey = key; siemSortDir = -1; }
+      renderSiemTable();
+    });
+  });
+
+  $('#siemLoadAnother').addEventListener('click', () => {
+    siemDashboard.style.display = 'none';
+    loadPanel.style.display = 'block';
+    clearError();
+  });
+
+  // ---- connect to an Ocelli server (fetch on request only) ----
+  async function connectServer(){
+    const base = $('#serverUrl').value.trim().replace(/\/+$/, '');
+    if(!base){ showError('Enter an Ocelli server URL.'); return; }
+    try{
+      const scRes = await fetch(base + '/gossamer/audit');
+      if(scRes.ok){ render(validateEnvelope(await scRes.json())); }
+      const evRes = await fetch(base + '/events?limit=1000');
+      if(!evRes.ok) throw new Error('/events returned HTTP ' + evRes.status);
+      renderSiem(validateEvents(await evRes.json()));
+    }catch(e){
+      showError('Connect failed: ' + e.message);
+    }
+  }
+
+  $('#connectBtn').addEventListener('click', connectServer);
+
 })();
 </script>
 </body>
