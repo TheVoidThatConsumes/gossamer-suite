@@ -73,6 +73,8 @@ export function renderHunting(state) {
         <button class="btn" data-hunt="clear">Clear</button>
       </div>
       <div class="huntfilters">${filters || '<div class="empty">No field conditions — use free-text or add one.</div>'}</div>
+      <div class="huntbar" style="margin-top:10px"><button class="btn" data-hunt-save="1">Save hunt</button><span class="dim">${(h.saved || []).length} saved hunt(s)</span></div>
+      <div class="savedhunts">${(h.saved || []).map((o) => `<div class="savedrow"><span class="sn">${C.esc(o.name)}</span><span class="st">hunt</span><button class="btn" data-hunt-load="${o.id}">Load</button><button class="btn" data-hunt-del="${o.id}" title="Delete">✕</button></div>`).join('') || '<div class="empty">No saved hunts yet.</div>'}</div>
     </div>
     <div class="panel" style="padding:0">
       <div class="pills"><span class="pill on">${total} match${total === 1 ? '' : 'es'}</span></div>

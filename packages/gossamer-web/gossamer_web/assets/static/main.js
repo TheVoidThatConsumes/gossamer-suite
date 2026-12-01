@@ -122,6 +122,7 @@ async function loadHunting() {
     if (!h.typeNames || !h.typeNames.length) {
       h.typeNames = Object.keys(await api.counts()).sort();
     }
+    if (!h.saved) h.saved = await api.listObjects('hunt');
   } catch (_) { /* keep defaults */ }
   const filters = (h.filters || []).filter((f) => f.field && (f.op === 'exists' || String(f.value ?? '').trim() !== ''));
   const q = { size: h.pageSize || 25, offset: (h.page || 0) * (h.pageSize || 25), sort: 'ts', order: 'desc', filters };
@@ -308,6 +309,34 @@ function scheduleReload() {
 }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
+function openAlert(ev) {
+  const f = document.getElementById('flyout');
+  const d = ev.data || {}; const al = d.alert || {};
+  document.getElementById('flyTitle').textContent = (al.severity_label || 'alert') + ' · ' + (al.signature || 'alert');
+  const body = document.getElementById('flyBody');
+  const opt = (v) => `<option value="${v}"${(ev.ack_status || 'open') === v ? ' selected' : ''}>${v}</option>`;
+  body.innerHTML = `<div class="caseform">
+    <div class="cfrow">
+      <label>Status<select id="alertStatus" class="sel">${opt('open')}${opt('ack')}${opt('closed')}</select></label>
+      <label>Assignee<input id="alertAssignee" class="search" value="${esc(ev.ack_assignee || '')}" placeholder="analyst"></label>
+    </div>
+    <label class="cfnote">Note<textarea id="alertNote" class="search" rows="3">${esc(ev.ack_note || '')}</textarea></label>
+    <div class="cfactions"><button class="btn pri" id="alertSave">Save</button><span id="alertMsg" class="loginerr"></span></div>
+    <div class="cftl">${esc(JSON.stringify(ev, null, 2))}</div>
+  </div>`;
+  f.hidden = false;
+  document.getElementById('alertSave').addEventListener('click', async () => {
+    const payload = {
+      status: document.getElementById('alertStatus').value,
+      assignee: document.getElementById('alertAssignee').value.trim(),
+      note: document.getElementById('alertNote').value,
+    };
+    const r = await api.updateAlert(ev._eid, payload);
+    if (r) { ev.ack_status = r.status; ev.ack_assignee = r.assignee; ev.ack_note = r.note; f.hidden = true; loadAlerts(); }
+    else { const m = document.getElementById('alertMsg'); if (m) m.textContent = 'Not permitted or failed'; }
+  });
+}
+
 function openCase(g) {
   const f = document.getElementById('flyout');
   document.getElementById('flyTitle').textContent = g.title + ' · ' + g.host + ' (' + g.count + ')';
@@ -379,16 +408,43 @@ function onClick(e) {
   }
   const alertSig = e.target.closest('[data-alert-sig]');
   if (alertSig) { location.hash = '#/hunting?type=alert&q=' + encodeURIComponent(alertSig.dataset.alertSig); return; }
+  const huntSave = e.target.closest('[data-hunt-save]');
+  if (huntSave) {
+    (async () => {
+      const h = readHuntForm();
+      const name = prompt('Save hunt as:', (h.q || 'hunt') + (h.eventType ? ' · ' + h.eventType : ''));
+      if (!name) return;
+      const payload = { q: h.q || '', eventType: h.eventType || '', filters: h.filters || [], range: s().range, pageSize: h.pageSize || 25 };
+      const r = await api.createObject('hunt', name, payload);
+      if (r) { h.saved = await api.listObjects('hunt'); store.set({ hunt: { ...h } }); }
+      else alert('Save failed');
+    })();
+    return;
+  }
+  const huntLoad = e.target.closest('[data-hunt-load]');
+  if (huntLoad) {
+    (async () => {
+      const o = await api.getObject(huntLoad.dataset.huntLoad); if (!o) return;
+      const p = o.payload || {};
+      store.set({ range: p.range || 'all', sec: 'hunting', view: 'hunting',
+        hunt: { ...(s().hunt || {}), q: p.q || '', eventType: p.eventType || '', filters: p.filters || [], page: 0, data: null } });
+      loadHunting();
+    })();
+    return;
+  }
+  const huntDel = e.target.closest('[data-hunt-del]');
+  if (huntDel) {
+    (async () => {
+      await api.deleteObject(huntDel.dataset.huntDel);
+      const h = s().hunt || {}; h.saved = await api.listObjects('hunt'); store.set({ hunt: { ...h } });
+    })();
+    return;
+  }
   const arow = e.target.closest('#app tbody tr[data-aidx]');
   if (arow) {
     const i = parseInt(arow.dataset.aidx, 10);
     const ev = s().alerts && s().alerts.data && s().alerts.data.hits && s().alerts.data.hits[i];
-    if (ev) {
-      const f = document.getElementById('flyout');
-      document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + ((ev.data && ev.data.alert && ev.data.alert.signature) || ev.source || '');
-      document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2);
-      f.hidden = false;
-    }
+    if (ev) openAlert(ev);
     return;
   }
 

@@ -30,8 +30,9 @@ export function renderAlerts(state) {
     const s = (al.metadata && al.metadata.signature_severity && al.metadata.signature_severity[0] || '').toString().toUpperCase();
     const label = al.severity_label || (s === 'INFORMATIONAL' ? 'INFO' : s === 'MAJOR' ? 'HIGH' : s === 'MINOR' ? 'MEDIUM' : (SEVS.includes(s) ? s : (al.severity === 1 ? 'CRITICAL' : al.severity === 2 ? 'HIGH' : al.severity === 3 ? 'MEDIUM' : al.severity === 4 ? 'LOW' : 'INFO')));
     const ts = ev.timestamp ? new Date(ev.timestamp).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' }) : '';
-    return `<tr data-aidx="${i}"><td class="dim">${C.esc(ts)}</td><td>${C.severityBadge(label)}</td><td class="ti">${C.esc(al.signature || 'alert')}</td><td class="dim">${C.esc(d.src_ip || '')}${d.dest_ip ? ' → ' + C.esc(d.dest_ip) : ''}</td><td class="dim">${C.esc(ev.host || '')}</td></tr>`;
-  }).join('') || '<tr><td colspan="5" class="empty">no alerts</td></tr>';
+    const ack = ev.ack_status || 'open';
+    return `<tr data-aidx="${i}"><td class="dim">${C.esc(ts)}</td><td>${C.severityBadge(label)}</td><td class="ti">${C.esc(al.signature || 'alert')}</td><td class="dim">${C.esc(d.src_ip || '')}${d.dest_ip ? ' → ' + C.esc(d.dest_ip) : ''}</td><td class="dim">${C.esc(ev.host || '')}</td><td><span class="cst st-${C.esc(ack)}">${C.esc(ack)}</span></td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="empty">no alerts</td></tr>';
 
   return `
     <div class="kpis">${C.stat('Alerts', summary.total || 0, { accent: true })}${kpis}</div>
@@ -39,10 +40,11 @@ export function renderAlerts(state) {
       ${C.panel('Top signatures', top)}
       ${C.panel('Filter', `<div class="pills">${pills}</div>
         <div class="huntbar" style="margin-top:10px"><input id="alertQ" class="search" placeholder="search alerts…" value="${C.esc(a.q || '')}"><button class="btn pri" data-alert-search="1">Search</button><button class="btn" data-alert-clear="1">Clear</button></div>
-        <div class="mnote">Severity comes from the detector (Suricata metadata or Sigma level). Click a signature to hunt it.</div>`)}
+        <div class="mnote">Severity comes from the detector (Suricata metadata or Sigma level). Click a signature to hunt it. Click a row to acknowledge/assign it.</div>
+        <div class="mnote">Acknowledged: <b>${(summary.ack && summary.ack.ack) || 0}</b> · Closed: <b>${(summary.ack && summary.ack.closed) || 0}</b></div>`)}
     </div>
     <div class="panel" style="padding:0">
-      <table><thead><tr><th>Time</th><th>Severity</th><th>Signature</th><th>Path</th><th>Host</th></tr></thead><tbody>${rows}</tbody></table>
+      <table><thead><tr><th>Time</th><th>Severity</th><th>Signature</th><th>Path</th><th>Host</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="count"><span class="pager"><button class="pg" data-alert-pg="-1" ${page <= 0 ? 'disabled' : ''}>‹</button> ${total ? `${start}–${end} of ${total}` : '0'} <button class="pg" data-alert-pg="1" ${page >= pages - 1 ? 'disabled' : ''}>›</button></span></div>
     </div>`;
 }

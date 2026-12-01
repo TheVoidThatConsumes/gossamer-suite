@@ -13,17 +13,36 @@ export function renderDependencies(state) {
 
   const all = rep.findings || [];
   const deps = all.filter(isDep);
-  const groups = {};
+  const pkgsMap = {};
+
+  // SBOM packages (CycloneDX/SPDX normalized by the server).
+  (rep.dependencies || []).forEach((d) => {
+    const name = d.name || d.package;
+    if (!name) return;
+    const sev = d.severity ? String(d.severity).toUpperCase() : null;
+    pkgsMap[name] = {
+      name, version: d.version, purl: d.purl, license: d.license,
+      declared: sev, list: [],
+    };
+  });
+
+  // Findings (VSAC scan or any tool) grouped by package.
   deps.forEach((f) => {
     const k = keyOf(f);
-    (groups[k] = groups[k] || []).push(f);
+    const p = pkgsMap[k] || (pkgsMap[k] = { name: k, version: f.version, purl: f.purl, license: null, declared: null, list: [] });
+    p.list.push(f);
   });
-  const pkgs = Object.entries(groups).map(([name, list]) => ({
-    name, list, count: list.length,
-    worst: worst(list),
-    critical: list.filter((f) => f.severity === 'CRITICAL').length,
-    high: list.filter((f) => f.severity === 'HIGH').length,
-  })).sort((a, b) => (RANK[a.worst] - RANK[b.worst]) || (b.count - a.count));
+
+  const pkgs = Object.values(pkgsMap).map((p) => {
+    const sevs = p.list.map((f) => f.severity);
+    if (p.declared) sevs.push(p.declared);
+    return {
+      ...p, count: p.list.length,
+      worst: sevs.length ? sevs.sort((a, b) => (RANK[a] ?? 9) - (RANK[b] ?? 9))[0] : null,
+      critical: p.list.filter((f) => f.severity === 'CRITICAL').length,
+      high: p.list.filter((f) => f.severity === 'HIGH').length,
+    };
+  }).sort((a, b) => ((RANK[a.worst] ?? 9) - (RANK[b.worst] ?? 9)) || (b.count - a.count) || a.name.localeCompare(b.name));
 
   const crit = pkgs.filter((p) => p.worst === 'CRITICAL').length;
   const high = pkgs.filter((p) => p.worst === 'HIGH').length;
@@ -36,29 +55,32 @@ export function renderDependencies(state) {
   });
   const edges = nodes.map((n) => `<line x1="${cx}" y1="${cy}" x2="${n.x.toFixed(1)}" y2="${n.y.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`).join('');
   const balls = nodes.map((n) => {
-    const col = C.SEVC[n.worst] || 'var(--info)';
-    return `<g><circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.r.toFixed(1)}" fill="${col}" fill-opacity=".85" stroke="${col}"><title>${C.esc(n.name)} — ${n.count} finding(s), ${C.esc(n.worst)}</title></circle><text x="${n.x.toFixed(1)}" y="${(n.y + n.r + 10).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9">${C.esc(n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name)}</text></g>`;
+    const col = n.worst ? (C.SEVC[n.worst] || 'var(--info)') : 'var(--faint)';
+    return `<g><circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.r.toFixed(1)}" fill="${col}" fill-opacity=".85" stroke="${col}"><title>${C.esc(n.name)} — ${n.count} finding(s), ${C.esc(n.worst || "no finding")}</title></circle><text x="${n.x.toFixed(1)}" y="${(n.y + n.r + 10).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9">${C.esc(n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name)}</text></g>`;
   }).join('');
   const graph = pkgs.length
     ? `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto"><circle cx="${cx}" cy="${cy}" r="34" fill="var(--panel-2)" stroke="var(--primary-t)"/><text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="var(--text)" font-size="10" font-weight="700">${C.esc((rep.repo || 'repo').slice(0, 12))}</text>${edges}${balls}</svg>`
     : '<div class="empty">No dependency findings in this report.</div>';
 
   const rows = pkgs.map((p) => `<tr>
-    <td class="ti">${C.esc(p.name)}</td><td>${C.severityBadge(p.worst)}</td>
+    <td class="ti">${C.esc(p.name)}${p.purl ? `<div class="mono dim" style="font-size:10px">${C.esc(p.purl)}</div>` : ''}</td>
+    <td class="dim">${C.esc(p.version || '—')}</td>
+    <td class="dim">${C.esc(p.license || '—')}</td>
+    <td>${p.worst ? C.severityBadge(p.worst) : '<span class="dim">—</span>'}</td>
     <td>${p.count}</td><td class="dim">${p.critical}</td><td class="dim">${p.high}</td>
-    <td class="dim">${C.esc(p.list.slice(0, 3).map((f) => f.title).join(' · '))}</td>
-  </tr>`).join('') || '<tr><td colspan="6" class="empty">no dependency findings</td></tr>';
+    <td class="dim">${C.esc(p.list.slice(0, 3).map((f) => f.title).join(' · ')) || '—'}</td>
+  </tr>`).join('') || '<tr><td colspan="8" class="empty">no dependencies or dependency findings</td></tr>';
 
   return `<div class="huntbar"><span class="dim">${C.esc(rep.repo || '')}${rep.timestamp ? ' · ' + C.esc(new Date(rep.timestamp).toLocaleString()) : ''}</span><span class="spacer"></span><a class="btn" href="#/findings">All findings</a></div>
     <div class="kpis">
       ${C.stat('Packages', pkgs.length, { accent: true })}
       ${C.stat('Critical', crit, { cls: 'crit' })}
       ${C.stat('High', high, { cls: 'high' })}
-      ${C.stat('Dependency findings', deps.length, { sub: `of ${all.length}` })}
+      ${C.stat(rep.dependencies && rep.dependencies.length ? 'SBOM packages' : 'Dependency findings', rep.dependencies && rep.dependencies.length ? rep.dependencies.length : deps.length, { sub: `of ${all.length} findings` })}
     </div>
     <div class="grid">
       ${C.panel('Dependency graph', graph)}
       ${C.panel('Risk mix', C.bars(C.SEV.map((s) => ({ key: s, count: deps.filter((f) => f.severity === s).length })).filter((x) => x.count), (i) => C.SEVC[i.key]))}
     </div>
-    <div class="panel" style="padding:0"><table><thead><tr><th>Package</th><th>Worst</th><th>Findings</th><th>Critical</th><th>High</th><th>Top findings</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="panel" style="padding:0"><table><thead><tr><th>Package</th><th>Version</th><th>License</th><th>Worst</th><th>Findings</th><th>Critical</th><th>High</th><th>Top findings</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }

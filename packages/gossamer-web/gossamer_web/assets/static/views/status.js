@@ -41,6 +41,7 @@ export function renderStatus(state) {
       ${C.stat('Alerts', counts.alert || 0, { cls: 'crit' })}
       ${C.stat('Sources', sources.length, { sub: 'collector streams' })}
       ${C.stat('Hosts', hosts.size, { sub: 'reporting' })}
+      ${C.stat('Rejected', ingest.rejected || 0, { cls: ingest.rejected ? 'crit' : '' })}
     </div>
     <div class="grid">
       ${C.panel('Collector health', `<table><thead><tr><th>Source</th><th>Host</th><th>Events</th><th>Last seen</th></tr></thead><tbody>${srcRows}</tbody></table><div class="mnote">A dot is green when the source delivered an event in the last 5 minutes.</div>`)}
@@ -65,6 +66,10 @@ export function renderStatus(state) {
         <div class="kv"><span>Retention</span><b>${cfg.retention_days || 0} days</b></div>
         <div class="kv"><span>Database</span><b class="mono dim">${C.esc(cfg.database || '')}</b></div>`)}
       ${C.panel('Event mix', typeRows)}
+    </div>
+    <div class="panel"><h3>Recent ingest rejects</h3>
+      ${(ingest.recent_rejects || []).length ? `<table><thead><tr><th>Time</th><th>Type</th><th>Source</th><th>Error</th></tr></thead><tbody>${(ingest.recent_rejects || []).slice().reverse().map((r) => `<tr><td class="dim">${C.esc(ago(r.time))}</td><td>${C.esc(r.event_type || '')}</td><td class="dim">${C.esc(r.source || '')}</td><td class="dim">${C.esc(r.error || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No rejected events since this server started.</div>'}
+      <div class="mnote">Validation failures are kept in memory (last 100) and reset on restart.</div>
     </div>
     <div class="panel">
       <div class="huntbar"><span class="dim">Settings are file-managed (users, TLS, retention, GeoIP).</span><span class="spacer"></span><button class="btn" data-act="status-refresh">Refresh</button></div>

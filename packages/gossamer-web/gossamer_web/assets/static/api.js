@@ -97,6 +97,16 @@ export async function status() {
   catch (_) { return null; }
 }
 
+export async function updateAlert(eid, payload) {
+  try {
+    const r = await req('/api/alerts/' + encodeURIComponent(eid), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return r.ok ? await r.json() : null;
+  } catch (_) { return null; }
+}
+
 export async function updateCase(id, payload) {
   try {
     const r = await req('/api/cases/' + encodeURIComponent(id), {

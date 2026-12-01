@@ -16,11 +16,12 @@ function storedList(state) {
     <td class="dim">${C.esc(r.repo || '')}</td>
     <td class="dim">${C.esc(r.created || '')}</td>
     <td>${r.findings || 0}</td>
+    <td>${r.dependencies || 0}</td>
     <td class="dim"><span class="s-CRITICAL">${r.critical || 0}</span> / <span class="s-HIGH">${r.high || 0}</span></td>
     <td><button class="btn" data-report-load="${r.id}">Open</button> <button class="btn" data-report-del="${r.id}" title="Delete">✕</button></td>
   </tr>`).join('');
   return `<div class="panel"><h3>Stored reports</h3>
-    ${reports.length ? `<table><thead><tr><th>Name</th><th>Repo</th><th>Saved</th><th>Findings</th><th>Crit / High</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">No reports stored on this server yet.</div>'}
+    ${reports.length ? `<table><thead><tr><th>Name</th><th>Repo</th><th>Saved</th><th>Findings</th><th>Deps</th><th>Crit / High</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">No reports stored on this server yet.</div>'}
     <div class="huntbar" style="margin-top:10px"><button class="btn pri" data-act="load-report">Upload report…</button><span class="dim">Reports are stored in the Ocelli SQLite database and survive restarts.</span></div>
   </div>`;
 }
@@ -73,5 +74,6 @@ vsac scan --json &gt; vs.json</pre>
       ${C.stat('High', high, { cls: 'high' })}
       ${C.stat('Non-scored', ns, { sub: 'coverage gap' })}
     </div>
+    ${(!list.length && (rep.dependencies || []).length) ? `<div class="panel"><h3>SBOM imported</h3><p class="dim">This report contains ${rep.dependencies.length} packages but no findings. Open <a href="#/dependencies">Dependencies</a> to inspect them.</p></div>` : ''}
     ${secs || '<div class="empty">no findings</div>'}`;
 }
