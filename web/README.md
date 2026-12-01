@@ -71,11 +71,4 @@ SIEM tab shows empty/connection state; the Supply Chain tab still works offline.
 
 ## Design
 
-Styled to match the **Wazuh dashboard (OpenSearch Dashboards / OUI)** design
-system, using its real tokens: font `'Inter UI', -apple-system, …`, code
-`'Roboto Mono', …`; primary `#006BB4`, secondary/success `#017D73`, warning
-`#F5A700`, danger `#BD271E`; dark grays `#1D1E24` page / `#25262E` panels /
-`#343741` borders / `#DFE5EF` text / `#98A2B3` subdued; OUI viz palette
-(`#54B399 #6092C0 #E7664C #D6BF57 …`) for severity. Left collapsible nav,
-OUI panels (6px radius, subtle shadow), rank-by-risk, loud gate/coverage,
-continuous drill-down, CSV export + print.
+Styled to match **Elastic EUI (the \`elastic/eui\` design system, \`eui-theme-borealis\`)** using its exact tokens: font `'Inter', -apple-system, …`; dark `colorMode` palette — page `#050F21` (PlainDark), panels `#111C2C` (Shade140), borders `#2B394F`/`#243147`, text `#B4C1D5`/headings `#E3E8F2`/subdued `#98A8C3`; primary `#61A2FF`, accent `#EE72A6`, accentSecondary `#00BDA0`, success `#24C292`, warning `#FACB3D`, danger `#F6726A`; severity from EUI danger/risk/warning/success. Kibana-style shell (icon rail, breadcrumb-free "Web"), rank-by-risk, loud gate, drill-down, CSV + print.
