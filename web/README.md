@@ -1,8 +1,8 @@
 # Web — Gossamer dashboard
 
-Modular ES-module frontend (Kibana/Wazuh-style layout). Served by Ocelli at
-`/` (assets under `/static/`), and mirrored here so the suite and Ocelli share
-one Web.
+Modular ES-module frontend (Kibana/Wazuh-style layout). This is the **canonical
+Web** (belongs to gossamer-suite). Ocelli consumes it (reads this `web/` dir) to
+visualize its SIEM findings in its own tab; the suite uses it for Supply Chain.
 
 ## Structure
 
