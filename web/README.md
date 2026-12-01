@@ -1,79 +1,76 @@
-# Web — Gossamer findings dashboard
+# Web — Gossamer dashboard
 
-Renders `gossamer audit --json` output as a findings table, severity
-breakdown, and CI gate readout.
+Gossamer Web is a **single dashboard skeleton** with **two tabs**:
 
-## Usage
+- **SIEM** — live security events from an Ocelli server (`/events`, `/stream`).
+- **Supply Chain** — findings from the Gossamer suite, split into **per-tool
+  collapsible sections** (`tokenwatch`, `pipewatch`, `vsac`, `molt`).
 
-Open `dashboard.html` directly in a browser — no build step, no install,
-no server. Drop in a `gossamer audit --json` file, paste its contents, or
-click "Load sample" to see it with synthetic data.
+It is one lightweight, dependency-free HTML file. No build step, no external
+fonts/assets, nothing is sent anywhere (offline-first). It is **bundled** with
+the tools that need it; a tool without Web gets no tab, and tools that ship Web
+contribute their tab(s).
 
-```bash
-gossamer audit --json > audit.json
-# then open dashboard.html and load audit.json
+## Supply Chain data — what it ingests
+
+The Supply Chain tab accepts any of:
+
+| Input | Shape |
+|---|---|
+| `gossamer audit --json` | aggregate report (`suite: "gossamer"`) |
+| a single tool's `--json` | finding-envelope (`tool: "tokenwatch"`, …) |
+| a list of the above | `[{...tool...}, {...tool...}]` — merged |
+| a bare findings array | `[{id,severity,…}, …]` |
+
+Load via **Load report** (multi-select supported), drag-and-drop, or
+programmatically from another suite tool:
+
+```js
+GossamerWeb.load(report);      // aggregate / envelope / array / findings[]
+GossamerWeb.show("siem" | "sc");
 ```
 
-Nothing is sent anywhere. This mode (the default) renders one run and
-keeps no state between loads.
+Findings are split by **id prefix** (`TW-`, `PW-`, `VS-`, `ML-`, `OC-`) into
+per-tool sections that appear/disappear with what's present.
 
-## History tracking (opt-in, Phase 2)
+### Per-tool sections are distinct, not generic
 
-Checking "Track history" in the load panel turns on local, in-browser
-persistence via [sql.js](https://github.com/sql-js/sql.js) (SQLite
-compiled to WebAssembly). Every report you load while this is on gets
-recorded into an in-memory SQLite database, keyed on `(finding_id,
-location)` for identity across runs.
+Each section is customized from the envelope fields the tools already emit:
 
-This is genuinely opt-in and explicit:
-- sql.js is never fetched unless you check the box.
-- The database only exists in the browser tab's memory. Nothing persists
-  across sessions unless you click "Save history file," which downloads a
-  real `.sqlite` file you can inspect, back up, or hand back to the tool
-  next time via "Load existing history file…".
-- Deliberately **not** using the File System Access API, even though it
-  would remove the manual save/load step — it can grant a directory handle
-  Web could write to on every future page load without further action,
-  which is a much quieter break of "stateless by default" than an
-  explicit Save button.
+| Tool | Distinctive panels |
+|---|---|
+| **tokenwatch** | severity · **layer (pattern vs entropy)** · **secret type** · **top files** |
+| **pipewatch** | severity · **check type** · **workflow file** |
+| **vsac** | severity · **package** · **ecosystem** |
+| other | severity · category |
 
-### Known limitations
+(These are derived from `id`/`location`/`evidence`/`description`; no tool
+changes required. Richer native fields could unlock more.)
 
-- **History files grow unbounded.** Each recorded run stores the full
-  finding blob (`finding_json`), not deltas — there's no pruning or
-  compaction. A history file tracked over months of daily runs will keep
-  every full finding from every run indefinitely. Fine for now since
-  there's no trend UI yet to make growth visible or costly; worth
-  revisiting once Phase 3 (trend charts) exists and this file is actually
-  being read back regularly, not just written to.
+### Gate (Gossamer rule)
 
-- **`run_timestamp` uniqueness is an implicit dependency on
-  `aggregate.py`.** The history table's identity constraint is
-  `UNIQUE(finding_id, location, run_timestamp)`, where `run_timestamp`
-  comes straight from the aggregate report's top-level `timestamp` field.
-  This holds today because `aggregate()` sets it exactly once per
-  invocation via `datetime.now(timezone.utc).isoformat()`. If aggregate.py
-  ever changes to re-serve a cached report without generating a fresh
-  timestamp, two distinct runs could collide and the second run's
-  findings would silently fail to record (`INSERT OR IGNORE` swallows the
-  conflict rather than erroring). Not a problem as things stand — just a
-  coupling Web has on that specific `aggregate.py` behavior, worth
-  checking if that function's timestamp semantics ever change.
+The gate is **FAIL** if any `CRITICAL`/`HIGH` finding exists **or** any finding
+is `non_scored` (fail-closed — a `coverage-gap`/declined-manifest means
+evaluation didn't really happen). This mirrors `aggregate.gate_passed()`.
+Coverage gaps (`tools_missing`) and tool errors (`errors`) are surfaced as
+warnings, never silent.
 
-## Schema
+## SIEM tab
 
-Consumes `../schema/aggregate-report.schema.json` (the suite-level merged
-report `gossamer audit --json` emits), which in turn `$ref`s
-`../schema/finding-envelope.schema.json` for individual finding shape.
-Per-finding tool attribution is derived from the `id` prefix (see
-`ID_PREFIX_MAP` in `dashboard.html`), mirrored from `gossamer/registry.py`'s
-`ToolSpec.id_prefix` — kept in sync manually, since Web has no runtime
-import of `registry.py` or any other suite tool.
+Fetches `GET /events` and subscribes to `GET /stream` (SSE) from the Ocelli
+server it is served by (same-origin). When opened standalone (file://), the
+SIEM tab shows empty/connection state; the Supply Chain tab still works offline.
 
-## Build sequence status
+## Inputs it does **not** take
 
-1. ✅ Stateless dashboard — findings table, severity breakdown, CI gate
-2. ✅ Local SQLite persistence (opt-in), finding-identity tracking across runs
-3. ⏳ Trend charts, score history, "movers" panel — blocked on VSac's
-   digest mode existing and producing `risk_score`/`threat_intel_updated_at`
-4. ⏳ Drill-down detail via the shared verify-then-trust chain
+- No log schema is exposed as the interface (per SIEM design guidance).
+- No CORS by default; same-origin.
+- No file is ever uploaded anywhere — parsing is local.
+
+## Design
+
+Dark SOC styling following Kibana/Grafana/Elastic conventions: Inter/system
+sans, 13px, flat surfaces, 4px radii; severity palette (`#f2495c` critical,
+`#ff9830` high, `#fade2a` medium, `#73bf69` low, `#5794f2` info). Rank by risk;
+gate and coverage are loud; drill-down (summary → rows → detail) is continuous;
+CSV export + print styles for reports.
