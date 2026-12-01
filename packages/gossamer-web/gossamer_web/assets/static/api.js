@@ -69,6 +69,21 @@ export async function cases() {
   catch (_) { return []; }
 }
 
+export async function status() {
+  try { const r = await req('/api/status'); return r.ok ? await r.json() : null; }
+  catch (_) { return null; }
+}
+
+export async function updateCase(id, payload) {
+  try {
+    const r = await req('/api/cases/' + encodeURIComponent(id), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return r.ok ? await r.json() : null;
+  } catch (_) { return null; }
+}
+
 export async function mitre() {
   try { const r = await req('/api/mitre'); return r.ok ? await r.json() : null; }
   catch (_) { return null; }

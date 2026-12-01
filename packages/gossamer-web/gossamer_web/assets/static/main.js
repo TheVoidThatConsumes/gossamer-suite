@@ -7,6 +7,7 @@ import { renderSupply } from './views/supply.js';
 import { renderCases } from './views/cases.js';
 import { renderHunting } from './views/hunting.js';
 import { renderMitre } from './views/mitre.js';
+import { renderStatus } from './views/status.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,6 +46,11 @@ async function load() {
   if (s().view === 'hunting') { await loadHunting(); return; }
   if (s().view === 'mitre') {
     try { store.set({ mitre: await api.mitre(), error: null }); }
+    catch (e) { store.set({ error: e.message }); }
+    return;
+  }
+  if (s().view === 'status') {
+    try { store.set({ status: await api.status(), error: null }); }
     catch (e) { store.set({ error: e.message }); }
     return;
   }
@@ -119,6 +125,7 @@ function applyHash() {
   const v = sec === 'cases' ? 'cases'
     : sec === 'hunting' ? 'hunting'
     : sec === 'mitre' ? 'mitre'
+    : sec === 'settings' ? 'status'
     : ((sec === 'findings' || sec === 'dependencies') ? 'sc' : 'siem');
   const patch = {
     sec, view: v,
@@ -142,7 +149,7 @@ function applyHash() {
   }
   store.set(patch);
   syncControls();
-  if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre') load(); else render();
+  if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre' || v === 'status') load(); else render();
 }
 function syncControls() {
   const q = $('#search');
@@ -180,6 +187,7 @@ function render() {
   app.innerHTML = s().view === 'cases' ? renderCases(s())
     : s().view === 'hunting' ? renderHunting(s())
     : s().view === 'mitre' ? renderMitre(s())
+    : s().view === 'status' ? renderStatus(s())
     : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
   if (s().view === 'hunting') wireHunting();
@@ -210,12 +218,48 @@ function wireMap() {
     mapView.cx = drag.cx - (e.clientX - drag.x) * (W / s) / r.width; mapView.cy = drag.cy - (e.clientY - drag.y) * (H / s) / r.height; applyMap(); });
   window.addEventListener('mouseup', () => { drag = null; svg.style.cursor = 'grab'; });
 }
-function scheduleReload() { if (reloadTimer) return; reloadTimer = setTimeout(() => { reloadTimer = null; if (s().view === 'siem') load(); }, 800); }
+function scheduleReload() {
+  if (reloadTimer) return;
+  reloadTimer = setTimeout(() => {
+    reloadTimer = null;
+    if (document.hidden) return;                       // no work for a hidden tab
+    if (s().view === 'siem') load();
+  }, 2500);                                            // coalesce bursts of SSE events
+}
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+function openCase(g) {
+  const f = document.getElementById('flyout');
+  document.getElementById('flyTitle').textContent = g.title + ' · ' + g.host + ' (' + g.count + ')';
+  const body = document.getElementById('flyBody');
+  const members = (g.members || []).map((m) => `${m.timestamp || ''}  ${m.signature}  ${m.src} -> ${m.dst} ${m.proto || ''}${m.rule ? '  [' + m.rule + ']' : ''}`).join('\n') || 'no members';
+  const opt = (v) => `<option value="${v}"${(g.status || 'open') === v ? ' selected' : ''}>${v}</option>`;
+  body.innerHTML = `<div class="caseform">
+    <div class="cfrow">
+      <label>Status<select id="caseStatus" class="sel">${opt('open')}${opt('ack')}${opt('closed')}</select></label>
+      <label>Assignee<input id="caseAssignee" class="search" value="${esc(g.assignee || '')}" placeholder="analyst"></label>
+    </div>
+    <label class="cfnote">Note<textarea id="caseNote" class="search" rows="3">${esc(g.note || '')}</textarea></label>
+    <div class="cfactions"><button class="btn pri" id="caseSave">Save</button><span id="caseMsg" class="loginerr"></span></div>
+    <div class="cftl">${esc(members)}</div>
+  </div>`;
+  f.hidden = false;
+  document.getElementById('caseSave').addEventListener('click', async () => {
+    const payload = {
+      status: document.getElementById('caseStatus').value,
+      assignee: document.getElementById('caseAssignee').value.trim(),
+      note: document.getElementById('caseNote').value,
+    };
+    const r = await api.updateCase(g.id, payload);
+    if (r) { g.status = r.status; g.assignee = r.assignee; g.note = r.note; f.hidden = true; load(); }
+    else { const m = document.getElementById('caseMsg'); if (m) m.textContent = 'Not permitted or failed'; }
+  });
+}
 
 function onClick(e) {
   const crow = e.target.closest('#app tbody tr[data-cidx]');
-  if (crow) { const i = parseInt(crow.dataset.cidx, 10); const g = (s().cases || [])[i]; if (g) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = g.title + ' · ' + g.host + ' (' + g.count + ')'; document.getElementById('flyBody').textContent = (g.members || []).map((m) => `${m.timestamp || ''}  ${m.signature}  ${m.src} -> ${m.dst} ${m.proto || ''}${m.rule ? '  [' + m.rule + ']' : ''}`).join('\n') || 'no members'; f.hidden = false; } return; }
+  if (crow) { const i = parseInt(crow.dataset.cidx, 10); const g = (s().cases || [])[i]; if (g) openCase(g); return; }
+  const refresh = e.target.closest('[data-act="status-refresh"]'); if (refresh) { load(); return; }
   const mitreTech = e.target.closest('[data-mitre-sig]'); if (mitreTech) { location.hash = '#/hunting?type=alert&q=' + encodeURIComponent(mitreTech.dataset.mitreSig || ''); return; }
   const row = e.target.closest('#app tbody tr[data-idx]'); if (row) { const i = parseInt(row.dataset.idx, 10); const ev = s().data && s().data.hits && s().data.hits[i]; if (ev) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || ''); document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2); f.hidden = false; } return; }
   const hrow = e.target.closest('#app tbody tr[data-hidx]'); if (hrow) { const i = parseInt(hrow.dataset.hidx, 10); const ev = s().hunt && s().hunt.data && s().hunt.data.hits && s().hunt.data.hits[i]; if (ev) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || ''); document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2); f.hidden = false; } return; }
@@ -344,7 +388,7 @@ async function boot() {
   document.getElementById('toolsBtn').addEventListener('click', () => { const t = document.getElementById('toolbar'); t.hidden = !t.hidden; });
   document.getElementById('flyClose').addEventListener('click', () => { document.getElementById('flyout').hidden = true; });
   api.stream(() => scheduleReload(), (ok) => store.set({ live: ok }));
-  setInterval(() => { if (s().view === 'siem') load(); }, 20000);
+  setInterval(() => { if (!document.hidden && s().view === 'siem') load(); }, 20000);
 
   // saved objects (dashboards/searches)
   const menu = document.getElementById('savedMenu');

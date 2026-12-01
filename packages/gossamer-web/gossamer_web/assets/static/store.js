@@ -16,6 +16,7 @@ export const state = {
   data: null,         // last /api/search response
   hunt: { q: '', eventType: '', filters: [], page: 0, pageSize: 25, data: null, fields: [], typeNames: [] },
   mitre: null,
+  status: null,
   live: null,
   error: null,
 };
