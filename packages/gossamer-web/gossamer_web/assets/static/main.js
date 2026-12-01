@@ -8,6 +8,9 @@ import { renderCases } from './views/cases.js';
 import { renderHunting } from './views/hunting.js';
 import { renderMitre } from './views/mitre.js';
 import { renderStatus } from './views/status.js';
+import { renderAlerts } from './views/alerts.js';
+import { renderNetwork } from './views/network.js';
+import { renderDependencies } from './views/dependencies.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,9 +57,60 @@ async function load() {
     catch (e) { store.set({ error: e.message }); }
     return;
   }
+  if (s().view === 'alerts') { await loadAlerts(); return; }
+  if (s().view === 'network') { await loadNetwork(); return; }
+  if (s().view === 'sc' || s().view === 'dependencies') { await loadReports(); return; }
   if (s().view !== 'siem') { store.set({}); return; }
   try { const res = await api.search(query()); store.set({ data: res, error: null }); }
   catch (e) { store.set({ error: e.message }); }
+}
+
+async function loadReports() {
+  try { store.set({ reports: await api.reports() }); }
+  catch (e) { store.set({ error: e.message }); }
+}
+
+async function loadReportById(id) {
+  const r = await api.report(id);
+  if (r && r.report) store.set({ report: r.report, reportId: r.id });
+  else await loadReports();
+}
+
+async function loadAlerts() {
+  const a = s().alerts || {};
+  const q = {
+    size: a.pageSize || 25, offset: (a.page || 0) * (a.pageSize || 25),
+    event_type: 'alert', sort: 'ts', order: 'desc',
+  };
+  if (a.q) q.q = a.q;
+  if (a.severity) q.filters = [{ field: 'data.alert.severity_label', op: 'eq', value: a.severity }];
+  const since = sinceISO(s().range); if (since) q.since = since;
+  try {
+    const [summary, data] = await Promise.all([api.alertsSummary(), api.search(q)]);
+    store.set({ alerts: { ...s().alerts, summary, data, error: null } });
+  } catch (e) { store.set({ alerts: { ...s().alerts, error: e.message } }); }
+}
+
+async function loadNetwork() {
+  const q = {
+    size: 1, offset: 0,
+    event_types: ['flow', 'dns', 'http', 'tls', 'ssh'],
+    interval: intervalFor(s().range),
+    aggs: [
+      { name: 'types', type: 'terms', field: 'event_type', size: 10 },
+      { name: 'src', type: 'terms', field: 'data.src_ip', size: 10 },
+      { name: 'dst', type: 'terms', field: 'data.dest_ip', size: 10 },
+      { name: 'ports', type: 'terms', field: 'data.dest_port', size: 10 },
+      { name: 'dns', type: 'terms', field: 'data.dns.query', size: 10 },
+      { name: 'sni', type: 'terms', field: 'data.tls.sni', size: 10 },
+      { name: 'src_card', type: 'cardinality', field: 'data.src_ip' },
+      { name: 'dst_card', type: 'cardinality', field: 'data.dest_ip' },
+      { name: 'over_time', type: 'date_histogram', interval: intervalFor(s().range), split: 'event_type' },
+    ],
+  };
+  const since = sinceISO(s().range); if (since) q.since = since;
+  try { store.set({ network: { data: await api.search(q) } }); }
+  catch (e) { store.set({ network: { error: e.message } }); }
 }
 
 async function loadHunting() {
@@ -126,7 +180,10 @@ function applyHash() {
     : sec === 'hunting' ? 'hunting'
     : sec === 'mitre' ? 'mitre'
     : sec === 'settings' ? 'status'
-    : ((sec === 'findings' || sec === 'dependencies') ? 'sc' : 'siem');
+    : sec === 'alerts' ? 'alerts'
+    : sec === 'network' ? 'network'
+    : sec === 'dependencies' ? 'dependencies'
+    : (sec === 'findings' ? 'sc' : 'siem');
   const patch = {
     sec, view: v,
     q: params.get('q') || '', range: params.get('range') || 'all',
@@ -137,6 +194,13 @@ function applyHash() {
     },
     groupField: params.get('g') || 'data.src_ip', geoField: params.get('m') || 'data.geoip.src_ip.iso',
   };
+  if (v === 'alerts') {
+    patch.alerts = {
+      ...(s().alerts || {}),
+      q: params.get('q') || '', severity: params.get('sev') || '',
+      page: parseInt(params.get('page') || '0', 10) || 0,
+    };
+  }
   if (v === 'hunting') {
     patch.hunt = {
       ...(s().hunt || {}),
@@ -149,7 +213,13 @@ function applyHash() {
   }
   store.set(patch);
   syncControls();
-  if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre' || v === 'status') load(); else render();
+  if (v === 'sc' || v === 'dependencies') {
+    const rid = parseInt(params.get('report') || '0', 10);
+    if (rid) { loadReportById(rid); return; }
+    load(); return;
+  }
+  if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre'
+      || v === 'status' || v === 'alerts' || v === 'network') load(); else render();
 }
 function syncControls() {
   const q = $('#search');
@@ -159,14 +229,21 @@ function syncControls() {
 }
 function syncHash() {
   const p = new URLSearchParams();
-  const hunting = s().view === 'hunting';
-  const qv = hunting ? ((s().hunt && s().hunt.q) || '') : s().q;
-  const tv = hunting ? ((s().hunt && s().hunt.eventType) || '') : s().eventType;
-  const pv = hunting ? ((s().hunt && s().hunt.page) || 0) : s().page;
-  if (qv) p.set('q', qv);
+  if (s().view === 'hunting') {
+    if (s().hunt && s().hunt.q) p.set('q', s().hunt.q);
+    if (s().hunt && s().hunt.eventType) p.set('type', s().hunt.eventType);
+    if (s().hunt && s().hunt.page) p.set('page', String(s().hunt.page));
+  } else if (s().view === 'alerts') {
+    if (s().alerts && s().alerts.q) p.set('q', s().alerts.q);
+    if (s().alerts && s().alerts.severity) p.set('sev', s().alerts.severity);
+    if (s().alerts && s().alerts.page) p.set('page', String(s().alerts.page));
+  } else {
+    if (s().q) p.set('q', s().q);
+    if (s().eventType) p.set('type', s().eventType);
+    if (s().page) p.set('page', String(s().page));
+  }
   if (s().range && s().range !== 'all') p.set('range', s().range);
-  if (tv) p.set('type', tv);
-  if (pv) p.set('page', String(pv));
+  if ((s().view === 'sc' || s().view === 'dependencies') && s().reportId) p.set('report', String(s().reportId));
   if (s().groupField && s().groupField !== 'data.src_ip') p.set('g', s().groupField);
   if (s().geoField && s().geoField !== 'data.geoip.src_ip.iso') p.set('m', s().geoField);
   if (s().sort && s().sort.key && s().sort.key !== 'timestamp') {
@@ -188,6 +265,9 @@ function render() {
     : s().view === 'hunting' ? renderHunting(s())
     : s().view === 'mitre' ? renderMitre(s())
     : s().view === 'status' ? renderStatus(s())
+    : s().view === 'alerts' ? renderAlerts(s())
+    : s().view === 'network' ? renderNetwork(s())
+    : s().view === 'dependencies' ? renderDependencies(s())
     : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
   if (s().view === 'hunting') wireHunting();
@@ -257,6 +337,61 @@ function openCase(g) {
 }
 
 function onClick(e) {
+  const reportSave = e.target.closest('[data-report-save]');
+  if (reportSave) {
+    (async () => {
+      const rep = s().report; if (!rep) return;
+      const name = (rep.repo || 'report') + ' · ' + new Date().toLocaleString();
+      const r = await api.saveReport(name, rep);
+      if (r) { store.set({ reportId: r.id }); await loadReports(); }
+      else alert('Save failed');
+    })();
+    return;
+  }
+  const reportLoad = e.target.closest('[data-report-load]');
+  if (reportLoad) { loadReportById(parseInt(reportLoad.dataset.reportLoad, 10)); return; }
+  const reportDel = e.target.closest('[data-report-del]');
+  if (reportDel) {
+    (async () => { await api.deleteReport(reportDel.dataset.reportDel); await loadReports(); })();
+    return;
+  }
+  const reportClose = e.target.closest('[data-report-close]');
+  if (reportClose) { store.set({ report: null, reportId: null }); load(); return; }
+  const netLink = e.target.closest('[data-net-link]');
+  if (netLink) { location.hash = '#/hunting?type=' + netLink.dataset.netType + '&q=' + encodeURIComponent(netLink.dataset.netLink); return; }
+  const alertSev = e.target.closest('[data-alert-sev]');
+  if (alertSev) {
+    const a = s().alerts || {};
+    a.severity = a.severity === alertSev.dataset.alertSev ? '' : alertSev.dataset.alertSev;
+    a.page = 0; store.set({ alerts: { ...a } }); loadAlerts(); return;
+  }
+  const alertSearch = e.target.closest('[data-alert-search]');
+  if (alertSearch) {
+    const a = s().alerts || {}; const q = document.getElementById('alertQ');
+    a.q = q ? q.value.trim() : ''; a.page = 0; store.set({ alerts: { ...a } }); loadAlerts(); return;
+  }
+  const alertClear = e.target.closest('[data-alert-clear]');
+  if (alertClear) { store.set({ alerts: { ...(s().alerts || {}), q: '', severity: '', page: 0 } }); loadAlerts(); return; }
+  const alertPg = e.target.closest('[data-alert-pg]');
+  if (alertPg) {
+    const a = s().alerts || {}; a.page = Math.max(0, (a.page || 0) + parseInt(alertPg.dataset.alertPg, 10));
+    store.set({ alerts: { ...a } }); loadAlerts(); return;
+  }
+  const alertSig = e.target.closest('[data-alert-sig]');
+  if (alertSig) { location.hash = '#/hunting?type=alert&q=' + encodeURIComponent(alertSig.dataset.alertSig); return; }
+  const arow = e.target.closest('#app tbody tr[data-aidx]');
+  if (arow) {
+    const i = parseInt(arow.dataset.aidx, 10);
+    const ev = s().alerts && s().alerts.data && s().alerts.data.hits && s().alerts.data.hits[i];
+    if (ev) {
+      const f = document.getElementById('flyout');
+      document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + ((ev.data && ev.data.alert && ev.data.alert.signature) || ev.source || '');
+      document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2);
+      f.hidden = false;
+    }
+    return;
+  }
+
   const crow = e.target.closest('#app tbody tr[data-cidx]');
   if (crow) { const i = parseInt(crow.dataset.cidx, 10); const g = (s().cases || [])[i]; if (g) openCase(g); return; }
   const refresh = e.target.closest('[data-act="status-refresh"]'); if (refresh) { load(); return; }
@@ -310,7 +445,7 @@ async function exportCsv() {
 
 // embedding API for other suite tools
 window.GossamerWeb = {
-  load: (o) => { store.set({ report: norm(o), view: 'sc' }); router.go('findings'); },
+  load: (o) => { store.set({ report: norm(o), reportId: null, view: 'sc' }); router.go('findings'); },
   show: (v) => router.go(v === 'sc' ? 'findings' : 'overview'),
 };
 

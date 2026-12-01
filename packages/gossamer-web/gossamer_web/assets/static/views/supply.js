@@ -1,4 +1,4 @@
-// views/supply.js — Gossamer-suite findings (per-tool sections), from a loaded report
+// views/supply.js — Gossamer-suite findings (per-tool sections) from a stored or uploaded report
 import * as C from '../components.js';
 
 const META = {
@@ -9,14 +9,40 @@ const META = {
   OC: ['ocelli', 'network/SIEM'],
 };
 
+function storedList(state) {
+  const reports = state.reports || [];
+  const rows = reports.map((r) => `<tr>
+    <td class="ti">${C.esc(r.name || r.repo || 'report')}</td>
+    <td class="dim">${C.esc(r.repo || '')}</td>
+    <td class="dim">${C.esc(r.created || '')}</td>
+    <td>${r.findings || 0}</td>
+    <td class="dim"><span class="s-CRITICAL">${r.critical || 0}</span> / <span class="s-HIGH">${r.high || 0}</span></td>
+    <td><button class="btn" data-report-load="${r.id}">Open</button> <button class="btn" data-report-del="${r.id}" title="Delete">✕</button></td>
+  </tr>`).join('');
+  return `<div class="panel"><h3>Stored reports</h3>
+    ${reports.length ? `<table><thead><tr><th>Name</th><th>Repo</th><th>Saved</th><th>Findings</th><th>Crit / High</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">No reports stored on this server yet.</div>'}
+    <div class="huntbar" style="margin-top:10px"><button class="btn pri" data-act="load-report">Upload report…</button><span class="dim">Reports are stored in the Ocelli SQLite database and survive restarts.</span></div>
+  </div>`;
+}
+
 export function renderSupply(state) {
   const rep = state.report;
   if (!rep) {
-    return `<div class="big"><h2>No report loaded</h2><p>Supply Chain renders findings from the Gossamer suite. Load a report, or a tool can call <span class="mono">GossamerWeb.load(obj)</span>.</p><pre>gossamer audit --json &gt; audit.json
+    return `<div class="kpis">
+        ${C.stat('Stored reports', (state.reports || []).length, { accent: true })}
+        ${C.stat('Loaded', 'none')}
+      </div>
+      ${storedList(state)}
+      <div class="panel"><h3>Upload a Gossamer report</h3>
+        <p class="dim">The Supply Chain tab renders findings from gossamer-suite tools. Upload a JSON report, or save one from another tool.</p>
+        <pre class="cmds">gossamer audit --json &gt; audit.json
 tokenwatch scan --history --json &gt; tw.json
 pipewatch audit --json &gt; pw.json
-vsac scan --json &gt; vs.json</pre><p style="margin-top:12px"><button class="btn pri" data-act="load-report">Load report…</button></p><p style="margin-top:8px">Nothing here is sent anywhere.</p></div>`;
+vsac scan --json &gt; vs.json</pre>
+        <p class="dim" style="margin-top:8px">Nothing here is sent anywhere.</p>
+      </div>`;
   }
+
   const list = rep.findings || [];
   let crit = 0, high = 0, ns = 0;
   list.forEach((f) => { if (f.severity === 'CRITICAL') crit++; if (f.severity === 'HIGH') high++; if (f.non_scored === true) ns++; });
@@ -35,7 +61,12 @@ vsac scan --json &gt; vs.json</pre><p style="margin-top:12px"><button class="btn
       <table><thead><tr><th>Severity</th><th>ID</th><th>Title</th><th>Category</th><th>Location</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }).join('');
 
-  return `<div class="gate ${pass ? 'pass' : 'fail'}"><span class="st">${pass ? 'PASS' : 'FAIL'}</span><span class="why">${pass ? `no critical/high, none non-scored (${list.length})` : `${crit} critical, ${high} high${ns ? `, ${ns} non-scored` : ''} — blocking`}</span><span class="meta">${C.esc(rep.repo || '')}${rep.timestamp ? ' · ' + C.esc(new Date(rep.timestamp).toLocaleString()) : ''}</span></div>
+  const saved = state.reportId
+    ? '<span class="cst st-closed">saved</span>'
+    : '<button class="btn pri" data-report-save="1">Save to server</button>';
+  const bar = `<div class="huntbar"><span class="dim">${C.esc(rep.repo || '')}${rep.timestamp ? ' · ' + C.esc(new Date(rep.timestamp).toLocaleString()) : ''}</span><span class="spacer"></span>${saved}<button class="btn" data-report-close="1">Close</button></div>`;
+
+  return bar + `<div class="gate ${pass ? 'pass' : 'fail'}"><span class="st">${pass ? 'PASS' : 'FAIL'}</span><span class="why">${pass ? `no critical/high, none non-scored (${list.length})` : `${crit} critical, ${high} high${ns ? `, ${ns} non-scored` : ''} — blocking`}</span><span class="meta">${C.esc(rep.repo || '')}${rep.timestamp ? ' · ' + C.esc(new Date(rep.timestamp).toLocaleString()) : ''}</span></div>
     <div class="kpis">
       ${C.stat('Findings', list.length, { accent: true })}
       ${C.stat('Critical', crit, { cls: 'crit' })}

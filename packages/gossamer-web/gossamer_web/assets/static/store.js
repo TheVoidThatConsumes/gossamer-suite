@@ -15,6 +15,10 @@ export const state = {
   geoField: 'data.geoip.src_ip.iso',
   data: null,         // last /api/search response
   hunt: { q: '', eventType: '', filters: [], page: 0, pageSize: 25, data: null, fields: [], typeNames: [] },
+  alerts: { q: '', severity: '', page: 0, pageSize: 25, summary: null, data: null },
+  network: null,
+  reports: [],
+  reportId: null,
   mitre: null,
   status: null,
   live: null,

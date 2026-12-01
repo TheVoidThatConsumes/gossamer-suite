@@ -210,3 +210,9 @@ footer{margin-top:16px;color:var(--faint);font-size:11px;display:flex;justify-co
 .st-open{background:rgba(214,191,87,.15);color:var(--med);}
 .st-ack{background:rgba(54,162,239,.15);color:var(--primary-t);}
 .st-closed{background:rgba(84,179,153,.15);color:var(--success);}
+
+/* ===== network / alerts pivots ===== */
+.npivot,.apivot{cursor:pointer;}
+.npivot:hover .nm,.apivot:hover .nm{color:var(--primary-t);text-decoration:underline;}
+
+a.btn{text-decoration:none;display:inline-flex;align-items:center;}

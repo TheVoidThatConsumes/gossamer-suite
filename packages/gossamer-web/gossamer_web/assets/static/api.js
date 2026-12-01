@@ -69,6 +69,29 @@ export async function cases() {
   catch (_) { return []; }
 }
 
+export async function reports() {
+  try { const r = await req('/api/reports'); return r.ok ? (await r.json()).reports : []; }
+  catch (_) { return []; }
+}
+export async function report(id) {
+  try { const r = await req('/api/reports/' + encodeURIComponent(id)); return r.ok ? await r.json() : null; }
+  catch (_) { return null; }
+}
+export async function saveReport(name, report) {
+  try {
+    const r = await req('/api/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, report }) });
+    return r.ok ? await r.json() : null;
+  } catch (_) { return null; }
+}
+export async function deleteReport(id) {
+  try { await req('/api/reports/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (_) {}
+}
+export async function alertsSummary() {
+  try { const r = await req('/api/alerts'); return r.ok ? await r.json() : null; }
+  catch (_) { return null; }
+}
+
 export async function status() {
   try { const r = await req('/api/status'); return r.ok ? await r.json() : null; }
   catch (_) { return null; }
