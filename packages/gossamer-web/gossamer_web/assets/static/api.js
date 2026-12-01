@@ -84,6 +84,12 @@ export async function saveReport(name, report) {
     return r.ok ? await r.json() : null;
   } catch (_) { return null; }
 }
+export async function reportDiff(base, target) {
+  try {
+    const r = await req('/api/reports/diff?base=' + encodeURIComponent(base) + '&target=' + encodeURIComponent(target));
+    return r.ok ? await r.json() : null;
+  } catch (_) { return null; }
+}
 export async function deleteReport(id) {
   try { await req('/api/reports/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (_) {}
 }

@@ -19,6 +19,7 @@ export const state = {
   network: null,
   reports: [],
   reportId: null,
+  diff: null,
   mitre: null,
   status: null,
   live: null,

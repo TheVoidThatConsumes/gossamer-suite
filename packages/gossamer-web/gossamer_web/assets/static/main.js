@@ -72,7 +72,7 @@ async function loadReports() {
 
 async function loadReportById(id) {
   const r = await api.report(id);
-  if (r && r.report) store.set({ report: r.report, reportId: r.id });
+  if (r && r.report) store.set({ report: r.report, reportId: r.id, diff: null });
   else await loadReports();
 }
 
@@ -385,7 +385,16 @@ function onClick(e) {
     return;
   }
   const reportClose = e.target.closest('[data-report-close]');
-  if (reportClose) { store.set({ report: null, reportId: null }); load(); return; }
+  if (reportClose) { store.set({ report: null, reportId: null, diff: null }); load(); return; }
+  const diffRun = e.target.closest('[data-diff-run]');
+  if (diffRun) {
+    const sel = document.getElementById('diffTarget');
+    const target = sel ? parseInt(sel.value, 10) : 0;
+    if (target && s().reportId) {
+      (async () => { const d = await api.reportDiff(s().reportId, target); store.set({ diff: d }); })();
+    }
+    return;
+  }
   const netLink = e.target.closest('[data-net-link]');
   if (netLink) { location.hash = '#/hunting?type=' + netLink.dataset.netType + '&q=' + encodeURIComponent(netLink.dataset.netLink); return; }
   const alertSev = e.target.closest('[data-alert-sev]');
@@ -501,7 +510,7 @@ async function exportCsv() {
 
 // embedding API for other suite tools
 window.GossamerWeb = {
-  load: (o) => { store.set({ report: norm(o), reportId: null, view: 'sc' }); router.go('findings'); },
+  load: (o) => { store.set({ report: norm(o), reportId: null, diff: null, view: 'sc' }); router.go('findings'); },
   show: (v) => router.go(v === 'sc' ? 'findings' : 'overview'),
 };
 

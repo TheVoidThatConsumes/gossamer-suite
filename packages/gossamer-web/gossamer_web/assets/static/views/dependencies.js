@@ -71,13 +71,34 @@ export function renderDependencies(state) {
     <td class="dim">${C.esc(p.list.slice(0, 3).map((f) => f.title).join(' · ')) || '—'}</td>
   </tr>`).join('') || '<tr><td colspan="8" class="empty">no dependencies or dependency findings</td></tr>';
 
-  return `<div class="huntbar"><span class="dim">${C.esc(rep.repo || '')}${rep.timestamp ? ' · ' + C.esc(new Date(rep.timestamp).toLocaleString()) : ''}</span><span class="spacer"></span><a class="btn" href="#/findings">All findings</a></div>
+  const others = (state.reports || []).filter((r) => r.id !== state.reportId);
+  const compare = state.reportId && others.length
+    ? `<select id="diffTarget" class="sel">${others.map((r) => `<option value="${r.id}">${C.esc(r.name || r.repo || ('#' + r.id))}</option>`).join('')}</select><button class="btn" data-diff-run="1">Compare</button>`
+    : `<span class="dim">${state.reportId ? 'No other stored reports to compare.' : 'Save this report to compare.'}</span>`;
+
+  const diffHtml = state.diff ? (() => {
+    const d = state.diff;
+    const addRows = (d.added || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.version || '—')}</td><td>${x.severity ? C.severityBadge(x.severity) : '—'}</td></tr>`).join('');
+    const remRows = (d.removed || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.version || '—')}</td><td>${x.severity ? C.severityBadge(x.severity) : '—'}</td></tr>`).join('');
+    const chgRows = (d.changed || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.from_version || '—')} → ${C.esc(x.to_version || '—')}</td><td>${x.direction}</td><td>${x.from_severity ? C.severityBadge(x.from_severity) : '—'} → ${x.to_severity ? C.severityBadge(x.to_severity) : '—'}</td></tr>`).join('');
+    return `<div class="panel"><h3>SBOM diff · ${C.esc(d.base.name || '')} → ${C.esc(d.target.name || '')}</h3>
+      <div class="huntbar"><span class="cst st-ack">+${d.counts.added} added</span><span class="cst st-open">−${d.counts.removed} removed</span><span class="cst st-closed">${d.counts.changed} changed</span></div>
+      <div class="grid2">
+        ${C.panel('Added', `<table><thead><tr><th>Package</th><th>Version</th><th>Severity</th></tr></thead><tbody>${addRows || '<tr><td colspan="3" class="empty">none</td></tr>'}</tbody></table>`)}
+        ${C.panel('Removed', `<table><thead><tr><th>Package</th><th>Version</th><th>Severity</th></tr></thead><tbody>${remRows || '<tr><td colspan="3" class="empty">none</td></tr>'}</tbody></table>`)}
+      </div>
+      ${C.panel('Changed', `<table><thead><tr><th>Package</th><th>Version</th><th>Direction</th><th>Severity</th></tr></thead><tbody>${chgRows || '<tr><td colspan="4" class="empty">none</td></tr>'}</tbody></table>`)}
+    </div>`;
+  })() : '';
+
+  return `<div class="huntbar"><span class="dim">${C.esc(rep.repo || '')}${rep.timestamp ? ' · ' + C.esc(new Date(rep.timestamp).toLocaleString()) : ''}</span><span class="spacer"></span>${compare}<a class="btn" href="#/findings" style="margin-left:6px">All findings</a></div>
     <div class="kpis">
       ${C.stat('Packages', pkgs.length, { accent: true })}
       ${C.stat('Critical', crit, { cls: 'crit' })}
       ${C.stat('High', high, { cls: 'high' })}
       ${C.stat(rep.dependencies && rep.dependencies.length ? 'SBOM packages' : 'Dependency findings', rep.dependencies && rep.dependencies.length ? rep.dependencies.length : deps.length, { sub: `of ${all.length} findings` })}
     </div>
+    ${diffHtml}
     <div class="grid">
       ${C.panel('Dependency graph', graph)}
       ${C.panel('Risk mix', C.bars(C.SEV.map((s) => ({ key: s, count: deps.filter((f) => f.severity === s).length })).filter((x) => x.count), (i) => C.SEVC[i.key]))}
