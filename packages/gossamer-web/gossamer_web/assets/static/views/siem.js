@@ -27,11 +27,10 @@ function summ(e) {
 function pivotBars(items, field) {
   if (!items || !items.length) return C.empty('no data');
   const max = Math.max(1, ...items.map((i) => i.count));
-  const total = items.reduce((a, b) => a + b.count, 0) || 1;
   return items.map((i) => `<div class="bar pivot" data-pivot-field="${C.esc(field)}" data-pivot-value="${C.esc(i.key)}" title="Hunt ${C.esc(field)} = ${C.esc(i.key)}">
     <span class="nm">${C.esc(i.key)}</span>
     <span class="tk"><span class="fl" style="width:${Math.round((i.count / max) * 100)}%"></span></span>
-    <span class="vl">${i.count} <span class="pct">${Math.round((i.count / total) * 100)}%</span></span>
+    <span class="vl">${i.count}</span>
   </div>`).join('');
 }
 
