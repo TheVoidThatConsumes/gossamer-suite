@@ -38,6 +38,9 @@ export function renderSiem(state, res, geo) {
   const { page, pageSize } = state, pages = Math.max(1, Math.ceil(total / pageSize));
   const s = page * pageSize + 1, e = Math.min(total, (page + 1) * pageSize);
 
+  const sortKey = state.sort && state.sort.key === 'timestamp' ? 'ts' : (state.sort && state.sort.key);
+  const arrow = (k) => sortKey === k ? (state.sort.dir < 0 ? '▾' : '▴') : '';
+  const sorted = (k) => sortKey === k ? ' class="sorted"' : '';
   const rows = hits.map((ev, i) => {
     const ts = ev.timestamp ? new Date(ev.timestamp).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' }) : '';
     return `<tr data-idx="${i}"><td class="dim">${C.esc(ts)}</td><td><span class="et ${C.esc(ev.event_type)}">${C.esc(ev.event_type)}</span></td><td class="dim">${C.esc(ev.source || '')}</td><td class="dim">${C.esc(ev.host || '')}</td><td class="ti">${C.esc(summ(ev))}</td></tr>`;
@@ -61,8 +64,10 @@ export function renderSiem(state, res, geo) {
     <div class="panel" style="padding:0">
       <div class="pills">${pills}</div>
       <table><thead><tr>
-        <th data-k="ts">Time<span class="ar">▾</span></th>
-        <th data-k="event_type">Type</th><th data-k="source">Source</th><th data-k="host">Host</th><th>Summary</th>
+        <th data-k="ts"${sorted('ts')}>Time<span class="ar">${arrow('ts')}</span></th>
+        <th data-k="event_type"${sorted('event_type')}>Type<span class="ar">${arrow('event_type')}</span></th>
+        <th data-k="source"${sorted('source')}>Source<span class="ar">${arrow('source')}</span></th>
+        <th data-k="host"${sorted('host')}>Host<span class="ar">${arrow('host')}</span></th><th>Summary</th>
       </tr></thead><tbody>${rows}</tbody></table>
       <div class="count"><span class="pager"><button class="pg" data-pg="-1" ${page <= 0 ? 'disabled' : ''}>‹</button> ${total ? `${s}–${e} of ${total}` : '0'} <button class="pg" data-pg="1" ${page >= pages - 1 ? 'disabled' : ''}>›</button></span></div>
     </div>`;

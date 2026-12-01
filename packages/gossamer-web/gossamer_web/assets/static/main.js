@@ -58,9 +58,20 @@ function applyHash() {
     sec, view: v,
     q: params.get('q') || '', range: params.get('range') || 'all',
     eventType: params.get('type') || '', page: parseInt(params.get('page') || '0', 10) || 0,
+    sort: {
+      key: params.get('sort') || 'timestamp',
+      dir: parseInt(params.get('dir') || '-1', 10) < 0 ? -1 : 1,
+    },
     groupField: params.get('g') || 'data.src_ip', geoField: params.get('m') || 'data.geoip.src_ip.iso',
   });
+  syncControls();
   if (v === 'siem' || v === 'cases') load(); else render();
+}
+function syncControls() {
+  const q = $('#search');
+  if (q && q.value !== (s().q || '')) q.value = s().q || '';
+  const r = $('#range');
+  if (r && r.value !== (s().range || 'all')) r.value = s().range || 'all';
 }
 function syncHash() {
   const p = new URLSearchParams();
@@ -70,6 +81,10 @@ function syncHash() {
   if (s().page) p.set('page', String(s().page));
   if (s().groupField && s().groupField !== 'data.src_ip') p.set('g', s().groupField);
   if (s().geoField && s().geoField !== 'data.geoip.src_ip.iso') p.set('m', s().geoField);
+  if (s().sort && s().sort.key && s().sort.key !== 'timestamp') {
+    p.set('sort', s().sort.key);
+    p.set('dir', String(s().sort.dir || -1));
+  }
   const qs = p.toString();
   const h = '#/' + s().sec + (qs ? ('?' + qs) : '');
   if (location.hash !== h) history.replaceState(null, '', h);
@@ -77,8 +92,9 @@ function syncHash() {
 function render() {
   document.querySelectorAll('.nav[data-sec]').forEach((n) => n.classList.toggle('on', n.dataset.sec === s().sec));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === (s().view === 'sc' ? 'sc' : 'siem')));
-  $('#liveTxt').textContent = s().error ? 'Offline' : 'Live';
-  $('#live').className = 'live' + (s().error ? ' bad' : '');
+  const offline = !!s().error || s().live === false;
+  $('#liveTxt').textContent = offline ? 'Offline' : 'Live';
+  $('#live').className = 'live' + (offline ? ' bad' : '');
   const app = $('#app');
   app.innerHTML = s().view === 'cases' ? renderCases(s()) : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
@@ -116,6 +132,7 @@ function onClick(e) {
   const crow = e.target.closest('#app tbody tr[data-cidx]');
   if (crow) { const i = parseInt(crow.dataset.cidx, 10); const g = (s().cases || [])[i]; if (g) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = g.title + ' · ' + g.host + ' (' + g.count + ')'; document.getElementById('flyBody').textContent = (g.members || []).map((m) => `${m.timestamp || ''}  ${m.signature}  ${m.src} -> ${m.dst} ${m.proto || ''}${m.rule ? '  [' + m.rule + ']' : ''}`).join('\n') || 'no members'; f.hidden = false; } return; }
   const row = e.target.closest('#app tbody tr[data-idx]'); if (row) { const i = parseInt(row.dataset.idx, 10); const ev = s().data && s().data.hits && s().data.hits[i]; if (ev) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || ''); document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2); f.hidden = false; } return; }
+  const loadReport = e.target.closest('[data-act="load-report"]'); if (loadReport) { const f = document.getElementById('file'); if (f) f.click(); return; }
   const nav = e.target.closest('.nav[data-sec]'); if (nav) { router.go(nav.dataset.sec); return; }
   const tab = e.target.closest('.tab[data-view]'); if (tab) { router.go(tab.dataset.view === 'sc' ? 'findings' : 'overview'); return; }
   const pill = e.target.closest('.pill[data-type]'); if (pill) { store.set({ eventType: s().eventType === pill.dataset.type ? '' : pill.dataset.type, page: 0 }); load(); return; }
@@ -140,12 +157,24 @@ function onFile(e) {
     }).catch((err) => alert('Bad report: ' + err.message));
 }
 
-function exportCsv() {
+async function exportCsv() {
   let rows;
-  if (s().view === 'sc') { const f = (s().report && s().report.findings) || []; rows = [['severity', 'id', 'category', 'title', 'location']].concat(f.map((x) => [x.severity, x.id, x.category || '', x.title, x.location || ''])); }
-  else { const h = (s().data && s().data.hits) || []; rows = [['timestamp', 'event_type', 'source', 'host']].concat(h.map((e) => [e.timestamp || '', e.event_type, e.source || '', e.host || ''])); }
+  if (s().view === 'sc') {
+    const f = (s().report && s().report.findings) || [];
+    rows = [['severity', 'id', 'category', 'title', 'location']].concat(f.map((x) => [x.severity, x.id, x.category || '', x.title, x.location || '']));
+  } else {
+    // Export the whole current result set (capped), not just the visible page.
+    let h = (s().data && s().data.hits) || [];
+    try {
+      const q = Object.assign(query(), { size: 5000, offset: 0, aggs: [] });
+      h = (await api.search(q)).hits || h;
+    } catch (_) { /* fall back to the current page */ }
+    rows = [['timestamp', 'event_type', 'source', 'host', 'data']].concat(
+      h.map((e) => [e.timestamp || '', e.event_type, e.source || '', e.host || '', JSON.stringify(e.data || {})]),
+    );
+  }
   const csv = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
-  const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = u; a.download = 'web-export.csv'; a.click(); URL.revokeObjectURL(u);
+  const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = u; a.download = 'ocelli-export.csv'; a.click(); URL.revokeObjectURL(u);
 }
 
 // embedding API for other suite tools
@@ -165,7 +194,7 @@ async function boot() {
   $('#loadBtn').addEventListener('click', () => $('#file').click());
   $('#file').addEventListener('change', onFile);
   $('#exportBtn').addEventListener('click', exportCsv);
-  $('#app').addEventListener('click', onClick);
+  document.addEventListener('click', onClick);
   document.getElementById('reportBtn').addEventListener('click', () => {
     const p = new URLSearchParams({ format: 'html' });
     if (s().q) p.set('q', s().q);
@@ -175,7 +204,7 @@ async function boot() {
   });
   document.getElementById('toolsBtn').addEventListener('click', () => { const t = document.getElementById('toolbar'); t.hidden = !t.hidden; });
   document.getElementById('flyClose').addEventListener('click', () => { document.getElementById('flyout').hidden = true; });
-  api.stream(() => scheduleReload(), () => {});
+  api.stream(() => scheduleReload(), (ok) => store.set({ live: ok }));
   setInterval(() => { if (s().view === 'siem') load(); }, 20000);
 
   // saved objects (dashboards/searches)
@@ -197,8 +226,9 @@ async function boot() {
       const p = o.payload || {};
       store.set({ sec: p.sec || 'overview', q: p.q || '', range: p.range || 'all', eventType: p.eventType || '', page: p.page || 0, sort: p.sort || s().sort, groupField: p.groupField || 'data.src_ip', geoField: p.geoField || 'data.geoip.src_ip.iso' });
       menu.hidden = true;
-      history.replaceState(null, '', '#/' + (p.sec || 'overview'));
-      applyHash();
+      syncHash();
+      syncControls();
+      load();
     }));
     menu.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => { await api.deleteObject(b.dataset.del); b.closest('.savedrow').remove(); }));
   });
@@ -207,11 +237,18 @@ async function boot() {
   document.getElementById('fieldsBtn').addEventListener('click', async () => {
     fmenu.hidden = !fmenu.hidden;
     if (fmenu.hidden) return;
-    const fl = await api.fields();
-    const opts = (sel) => fl.map((f) => `<option value="${f.name}" ${f.name === sel ? 'selected' : ''}>${f.name}</option>`).join('');
+    const fl = (await api.fields()).filter((f) => !/^data\.__?/.test(f.name));
+    const withCurrent = (sel, list) => {
+      const names = list.map((f) => f.name);
+      if (sel && !names.includes(sel)) names.unshift(sel);
+      return names;
+    };
+    const opts = (sel, names) => names.map((name) => `<option value="${name}" ${name === sel ? 'selected' : ''}>${name}</option>`).join('');
+    const grpNames = withCurrent(s().groupField, fl);
+    const geoNames = withCurrent(s().geoField, fl.filter((f) => /geoip|country|\.iso$/i.test(f.name)));
     fmenu.innerHTML = `<div class="fldhead">Aggregate fields</div>
-      <label class="fldrow">Group by<select id="grpSel" class="sel">${opts(s().groupField)}</select></label>
-      <label class="fldrow">Map by<select id="geoSel" class="sel">${opts(s().geoField)}</select></label>
+      <label class="fldrow">Group by<select id="grpSel" class="sel">${opts(s().groupField, grpNames)}</select></label>
+      <label class="fldrow">Map by<select id="geoSel" class="sel">${opts(s().geoField, geoNames)}</select></label>
       <div class="fldhead" style="margin-top:8px">Available fields (${fl.length})</div>
       <div class="fldlist">${fl.map((f) => `<span class="fldtag">${esc(f.name)}</span>`).join('')}</div>`;
     const g = fmenu.querySelector('#grpSel'); if (g) g.addEventListener('change', (e) => { store.set({ groupField: e.target.value, page: 0 }); load(); });

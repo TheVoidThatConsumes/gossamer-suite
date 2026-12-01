@@ -14,7 +14,7 @@ export const state = {
   groupField: 'data.src_ip',
   geoField: 'data.geoip.src_ip.iso',
   data: null,         // last /api/search response
-  live: false,
+  live: null,
   error: null,
 };
 

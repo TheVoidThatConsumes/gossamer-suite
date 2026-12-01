@@ -15,7 +15,7 @@ export function renderSupply(state) {
     return `<div class="big"><h2>No report loaded</h2><p>Supply Chain renders findings from the Gossamer suite. Load a report, or a tool can call <span class="mono">GossamerWeb.load(obj)</span>.</p><pre>gossamer audit --json &gt; audit.json
 tokenwatch scan --history --json &gt; tw.json
 pipewatch audit --json &gt; pw.json
-vsac scan --json &gt; vs.json</pre><p style="margin-top:12px">Nothing here is sent anywhere.</p></div>`;
+vsac scan --json &gt; vs.json</pre><p style="margin-top:12px"><button class="btn pri" data-act="load-report">Load report…</button></p><p style="margin-top:8px">Nothing here is sent anywhere.</p></div>`;
   }
   const list = rep.findings || [];
   let crit = 0, high = 0, ns = 0;
