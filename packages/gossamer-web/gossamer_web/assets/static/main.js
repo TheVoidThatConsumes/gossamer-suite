@@ -10,6 +10,8 @@ import { renderMitre } from './views/mitre.js';
 import { renderStatus } from './views/status.js';
 import { renderAlerts } from './views/alerts.js';
 import { renderEvents } from './views/events.js';
+import { renderReports } from './views/reports.js';
+import { renderScOverview } from './views/sc_overview.js';
 import { renderNetwork } from './views/network.js';
 import { renderDependencies } from './views/dependencies.js';
 
@@ -61,7 +63,7 @@ async function load() {
   if (s().view === 'events') { await loadEvents(); return; }
   if (s().view === 'alerts') { await loadAlerts(); return; }
   if (s().view === 'network') { await loadNetwork(); return; }
-  if (s().view === 'sc' || s().view === 'dependencies') { await loadReports(); return; }
+  if (s().view === 'sc' || s().view === 'dependencies' || s().view === 'reports' || s().view === 'sc-overview') { await loadReports(); return; }
   if (s().view !== 'siem') { store.set({}); return; }
   try { const res = await api.search(query()); store.set({ data: res, error: null }); }
   catch (e) { store.set({ error: e.message }); }
@@ -74,8 +76,15 @@ async function loadReports() {
 
 async function loadReportById(id) {
   const r = await api.report(id);
-  if (r && r.report) store.set({ report: r.report, reportId: r.id, diff: null });
-  else await loadReports();
+  if (r && r.report) {
+    const goFindings = ['reports', 'sc-overview'].includes(s().sec);
+    const patch = { report: r.report, reportId: r.id, diff: null };
+    if (goFindings) { patch.sec = 'findings'; patch.view = 'sc'; }
+    store.set(patch);
+    if (goFindings) history.replaceState(null, '', '#/findings?report=' + r.id);
+  } else {
+    await loadReports();
+  }
 }
 
 async function loadEvents() {
@@ -190,7 +199,7 @@ function wireHunting() {
 
 function parseHash() {
   const h = location.hash || '#/overview';
-  const mm = h.match(/^#\/([a-z]+)(?:\?(.*))?$/);
+  const mm = h.match(/^#\/([a-z-]+)(?:\?(.*))?$/);
   const sec = mm ? mm[1] : 'overview';
   return { sec, params: new URLSearchParams((mm && mm[2]) || '') };
 }
@@ -204,6 +213,8 @@ function applyHash() {
     : sec === 'events' ? 'events'
     : sec === 'network' ? 'network'
     : sec === 'dependencies' ? 'dependencies'
+    : sec === 'reports' ? 'reports'
+    : sec === 'sc-overview' ? 'sc-overview'
     : (sec === 'findings' ? 'sc' : 'siem');
   const patch = {
     sec, view: v,
@@ -246,8 +257,10 @@ function applyHash() {
     if (rid) { loadReportById(rid); return; }
     load(); return;
   }
+  if (v === 'reports' || v === 'sc-overview') { load(); return; }
   if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre'
-      || v === 'status' || v === 'alerts' || v === 'events' || v === 'network') load(); else render();
+      || v === 'status' || v === 'alerts' || v === 'events' || v === 'network'
+      || v === 'reports' || v === 'sc-overview') load(); else render();
 }
 function syncControls() {
   const q = $('#search');
@@ -270,7 +283,7 @@ function syncHash() {
     if (s().events && s().events.q) p.set('q', s().events.q);
     if (s().events && s().events.eventType) p.set('type', s().events.eventType);
     if (s().events && s().events.page) p.set('page', String(s().events.page));
-  } else {
+  } else if (!['sc', 'dependencies', 'reports', 'sc-overview'].includes(s().view)) {
     if (s().q) p.set('q', s().q);
     if (s().eventType) p.set('type', s().eventType);
     if (s().page) p.set('page', String(s().page));
@@ -288,13 +301,27 @@ function syncHash() {
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 function render() {
+  const scMode = ['sc', 'dependencies', 'reports', 'sc-overview'].includes(s().view);
+  const siemNav = document.getElementById('nav-siem');
+  const scNav = document.getElementById('nav-sc');
+  if (siemNav) siemNav.hidden = scMode;
+  if (scNav) scNav.hidden = !scMode;
+  if (s().siemAvailable === false && !scMode) {
+    if (siemNav) siemNav.hidden = true;
+    if (scNav) scNav.hidden = true;
+  }
   document.querySelectorAll('.nav[data-sec]').forEach((n) => n.classList.toggle('on', n.dataset.sec === s().sec));
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === (s().view === 'sc' ? 'sc' : 'siem')));
+  document.querySelectorAll('.tab').forEach((t) => {
+    if (t.dataset.view === 'siem') t.hidden = s().siemAvailable === false;
+    t.classList.toggle('on', t.dataset.view === (scMode ? 'sc' : 'siem'));
+  });
   const offline = !!s().error || s().live === false;
   $('#liveTxt').textContent = offline ? 'Offline' : 'Live';
   $('#live').className = 'live' + (offline ? ' bad' : '');
   const app = $('#app');
-  app.innerHTML = s().view === 'cases' ? renderCases(s())
+  const noSiem = s().siemAvailable === false && !scMode;
+  app.innerHTML = noSiem ? `<div class="big"><h2>SIEM consumer not installed</h2><p>This Web is not being served by the Ocelli SIEM. The SIEM tab and its sidebar are not registered.</p><p><a class="btn pri" href="#/sc-overview">Open Supply Chain</a></p></div>`
+    : s().view === 'cases' ? renderCases(s())
     : s().view === 'hunting' ? renderHunting(s())
     : s().view === 'mitre' ? renderMitre(s())
     : s().view === 'status' ? renderStatus(s())
@@ -302,6 +329,8 @@ function render() {
     : s().view === 'events' ? renderEvents(s())
     : s().view === 'network' ? renderNetwork(s())
     : s().view === 'dependencies' ? renderDependencies(s())
+    : s().view === 'reports' ? renderReports(s())
+    : s().view === 'sc-overview' ? renderScOverview(s())
     : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
   if (s().view === 'hunting') wireHunting();
@@ -545,7 +574,7 @@ function onClick(e) {
   const hrow = e.target.closest('#app tbody tr[data-hidx]'); if (hrow) { const i = parseInt(hrow.dataset.hidx, 10); const ev = s().hunt && s().hunt.data && s().hunt.data.hits && s().hunt.data.hits[i]; if (ev) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || ''); document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2); f.hidden = false; } return; }
   const loadReport = e.target.closest('[data-act="load-report"]'); if (loadReport) { const f = document.getElementById('file'); if (f) f.click(); return; }
   const nav = e.target.closest('.nav[data-sec]'); if (nav) { router.go(nav.dataset.sec); return; }
-  const tab = e.target.closest('.tab[data-view]'); if (tab) { router.go(tab.dataset.view === 'sc' ? 'findings' : 'overview'); return; }
+  const tab = e.target.closest('.tab[data-view]'); if (tab) { router.go(tab.dataset.view === 'sc' ? 'sc-overview' : 'overview'); return; }
   const pill = e.target.closest('.pill[data-type]'); if (pill) { store.set({ eventType: s().eventType === pill.dataset.type ? '' : pill.dataset.type, page: 0 }); load(); return; }
   const pg = e.target.closest('.pg[data-pg]'); if (pg) { store.set({ page: Math.max(0, s().page + parseInt(pg.dataset.pg)) }); load(); return; }
   const th = e.target.closest('th[data-k]'); if (th) { const k = th.dataset.k; store.set({ sort: s().sort.key === k ? { key: k, dir: -s().sort.dir } : { key: k, dir: 1 }, page: 0 }); load(); return; }
@@ -626,6 +655,16 @@ async function boot() {
   window.addEventListener('ocelli:unauthorized', onUnauthorized);
   currentUser = await api.me();
   renderUser();
+  try {
+    const tabs = await api.tabs();
+    const hasSiem = tabs.some((t) => t && (t.view === 'siem' || t.id === 'ocelli'));
+    // Do not notify subscribers yet: a render before applyHash() would
+    // syncHash() the still-default SIEM state over a deep link.
+    store.state.siemAvailable = hasSiem;
+    if (!hasSiem && (!location.hash || location.hash === '#/overview')) {
+      history.replaceState(null, '', '#/sc-overview');
+    }
+  } catch (_) { /* keep the optimistic default */ }
   if (!currentUser) showLogin('');
   const loginForm = document.getElementById('loginForm');
   if (loginForm) loginForm.addEventListener('submit', async (e) => {

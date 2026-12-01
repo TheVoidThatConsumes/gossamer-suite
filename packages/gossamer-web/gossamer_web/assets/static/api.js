@@ -128,6 +128,11 @@ export async function mitre() {
   catch (_) { return null; }
 }
 
+export async function tabs() {
+  try { const r = await req('/tabs'); return r.ok ? ((await r.json()).tabs || []) : []; }
+  catch (_) { return []; }
+}
+
 export async function me() {
   try {
     const r = await req('/auth/me');

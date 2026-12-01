@@ -30,17 +30,12 @@ export function renderSupply(state) {
   const rep = state.report;
   if (!rep) {
     return `<div class="kpis">
+        ${C.stat('Loaded report', 'none')}
         ${C.stat('Stored reports', (state.reports || []).length, { accent: true })}
-        ${C.stat('Loaded', 'none')}
       </div>
-      ${storedList(state)}
-      <div class="panel"><h3>Upload a Gossamer report</h3>
-        <p class="dim">The Supply Chain tab renders findings from gossamer-suite tools. Upload a JSON report, or save one from another tool.</p>
-        <pre class="cmds">gossamer audit --json &gt; audit.json
-tokenwatch scan --history --json &gt; tw.json
-pipewatch audit --json &gt; pw.json
-vsac scan --json &gt; vs.json</pre>
-        <p class="dim" style="margin-top:8px">Nothing here is sent anywhere.</p>
+      <div class="panel"><h3>No report loaded</h3>
+        <p class="dim">Findings are rendered from a stored Gossamer report. Open Reports to choose one, or upload a new report/SBOM.</p>
+        <p><a class="btn pri" href="#/reports">Open Reports</a></p>
       </div>`;
   }
 

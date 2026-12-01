@@ -227,3 +227,5 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;}
 /* ===== live alert feed ===== */
 @keyframes alertIn{from{opacity:0;transform:translateY(-7px);}to{opacity:1;transform:translateY(0);}}
 tr.alert-new td{animation:alertIn .45s ease;}
+
+.sidenav[hidden]{display:none;}
