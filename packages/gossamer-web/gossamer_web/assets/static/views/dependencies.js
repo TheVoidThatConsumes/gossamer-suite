@@ -1,6 +1,5 @@
 // views/dependencies.js — dependency risk from the loaded supply-chain report
 import * as C from '../components.js';
-import { renderSupply } from './supply.js';
 
 const RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, INFO: 4 };
 const worst = (list) => list.map((f) => f.severity).sort((a, b) => (RANK[a] ?? 9) - (RANK[b] ?? 9))[0] || 'INFO';
@@ -9,7 +8,16 @@ const keyOf = (f) => f.package || f.dependency || f.location || f.title || 'unkn
 
 export function renderDependencies(state) {
   const rep = state.report;
-  if (!rep) return renderSupply(state);
+  if (!rep) {
+    return `<div class="kpis">
+        ${C.stat('Loaded report', 'none')}
+        ${C.stat('Stored reports', (state.reports || []).length, { accent: true })}
+      </div>
+      <div class="panel"><h3>No report loaded</h3>
+        <p class="dim">Dependencies are built from a supply-chain report (VSAC findings or an imported CycloneDX/SPDX SBOM). Open a stored report or upload one in Findings.</p>
+        <p><a class="btn pri" href="#/findings">Open Findings</a></p>
+      </div>`;
+  }
 
   const all = rep.findings || [];
   const deps = all.filter(isDep);

@@ -216,3 +216,14 @@ footer{margin-top:16px;color:var(--faint);font-size:11px;display:flex;justify-co
 .npivot:hover .nm,.apivot:hover .nm{color:var(--primary-t);text-decoration:underline;}
 
 a.btn{text-decoration:none;display:inline-flex;align-items:center;}
+
+/* ===== pivots ===== */
+.mapnode{cursor:pointer;}
+.mapnode:hover{stroke-width:2.6;}
+.pivot{cursor:pointer;}
+.pivot:hover .nm{color:var(--primary-t);text-decoration:underline;}
+.pct{color:var(--faint);font-size:10px;margin-left:4px;}
+
+/* ===== live alert feed ===== */
+@keyframes alertIn{from{opacity:0;transform:translateY(-7px);}to{opacity:1;transform:translateY(0);}}
+tr.alert-new td{animation:alertIn .45s ease;}

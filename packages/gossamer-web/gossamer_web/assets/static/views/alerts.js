@@ -12,7 +12,7 @@ export function renderAlerts(state) {
   const data = a.data || {};
   const hits = data.hits || [];
   const total = data.total || 0;
-  const pageSize = a.pageSize || 25;
+  const pageSize = a.pageSize || 10;
   const page = a.page || 0;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const start = page * pageSize + 1;
@@ -31,7 +31,8 @@ export function renderAlerts(state) {
     const label = al.severity_label || (s === 'INFORMATIONAL' ? 'INFO' : s === 'MAJOR' ? 'HIGH' : s === 'MINOR' ? 'MEDIUM' : (SEVS.includes(s) ? s : (al.severity === 1 ? 'CRITICAL' : al.severity === 2 ? 'HIGH' : al.severity === 3 ? 'MEDIUM' : al.severity === 4 ? 'LOW' : 'INFO')));
     const ts = ev.timestamp ? new Date(ev.timestamp).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' }) : '';
     const ack = ev.ack_status || 'open';
-    return `<tr data-aidx="${i}"><td class="dim">${C.esc(ts)}</td><td>${C.severityBadge(label)}</td><td class="ti">${C.esc(al.signature || 'alert')}</td><td class="dim">${C.esc(d.src_ip || '')}${d.dest_ip ? ' → ' + C.esc(d.dest_ip) : ''}</td><td class="dim">${C.esc(ev.host || '')}</td><td><span class="cst st-${C.esc(ack)}">${C.esc(ack)}</span></td></tr>`;
+    const cls = (i === 0 && a.fresh && page === 0) ? ' class="alert-new"' : '';
+    return `<tr${cls} data-aidx="${i}"><td class="dim">${C.esc(ts)}</td><td>${C.severityBadge(label)}</td><td class="ti">${C.esc(al.signature || 'alert')}</td><td class="dim">${C.esc(d.src_ip || '')}${d.dest_ip ? ' → ' + C.esc(d.dest_ip) : ''}</td><td class="dim">${C.esc(ev.host || '')}</td><td><span class="cst st-${C.esc(ack)}">${C.esc(ack)}</span></td></tr>`;
   }).join('') || '<tr><td colspan="6" class="empty">no alerts</td></tr>';
 
   return `

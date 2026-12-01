@@ -24,6 +24,17 @@ function summ(e) {
   }
 }
 
+function pivotBars(items, field) {
+  if (!items || !items.length) return C.empty('no data');
+  const max = Math.max(1, ...items.map((i) => i.count));
+  const total = items.reduce((a, b) => a + b.count, 0) || 1;
+  return items.map((i) => `<div class="bar pivot" data-pivot-field="${C.esc(field)}" data-pivot-value="${C.esc(i.key)}" title="Hunt ${C.esc(field)} = ${C.esc(i.key)}">
+    <span class="nm">${C.esc(i.key)}</span>
+    <span class="tk"><span class="fl" style="width:${Math.round((i.count / max) * 100)}%"></span></span>
+    <span class="vl">${i.count} <span class="pct">${Math.round((i.count / total) * 100)}%</span></span>
+  </div>`).join('');
+}
+
 export function renderSiem(state, res, geo) {
   const agg = (res && res.aggregations) || {};
   const total = (res && res.total) || 0;
@@ -58,7 +69,7 @@ export function renderSiem(state, res, geo) {
     <div class="grid">
       ${C.panel('Events over time', C.histStacked(hist))}
       ${C.panel('Event types', C.donut(types))}
-      ${C.panel('Top by ' + (state.groupField || 'data.src_ip'), C.radial(sources))}
+      ${C.panel('Top by ' + (state.groupField || 'data.src_ip'), pivotBars(sources, state.groupField || 'data.src_ip') + '<div class="mnote">Click a row to hunt that value.</div>')}
     </div>
     ${C.panel('Attack origins — world map', C.worldMap(geo, cmap, cmapDst), 'style="margin-bottom:12px"')}
     <div class="panel" style="padding:0">

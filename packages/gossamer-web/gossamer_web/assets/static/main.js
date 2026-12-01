@@ -9,12 +9,13 @@ import { renderHunting } from './views/hunting.js';
 import { renderMitre } from './views/mitre.js';
 import { renderStatus } from './views/status.js';
 import { renderAlerts } from './views/alerts.js';
+import { renderEvents } from './views/events.js';
 import { renderNetwork } from './views/network.js';
 import { renderDependencies } from './views/dependencies.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let mapView = { s: 1, cx: 380, cy: 180 }, reloadTimer = null, currentUser = null;
+let mapView = { s: 1, cx: 380, cy: 180 }, reloadTimer = null, alertTimer = null, currentUser = null;
 
 const s = () => store.state;
 const secFilter = (sec) => sec === 'alerts' ? ['alert'] : (sec === 'network' ? ['flow', 'dns', 'http', 'tls', 'ssh'] : null);
@@ -57,6 +58,7 @@ async function load() {
     catch (e) { store.set({ error: e.message }); }
     return;
   }
+  if (s().view === 'events') { await loadEvents(); return; }
   if (s().view === 'alerts') { await loadAlerts(); return; }
   if (s().view === 'network') { await loadNetwork(); return; }
   if (s().view === 'sc' || s().view === 'dependencies') { await loadReports(); return; }
@@ -76,18 +78,35 @@ async function loadReportById(id) {
   else await loadReports();
 }
 
-async function loadAlerts() {
+async function loadEvents() {
+  const e = s().events || {};
+  const q = {
+    size: e.pageSize || 50, offset: (e.page || 0) * (e.pageSize || 50),
+    sort: 'ts', order: 'desc',
+    aggs: [{ name: 'types', type: 'terms', field: 'event_type', size: 20 }],
+  };
+  if (e.q) q.q = e.q;
+  if (e.eventType) q.event_type = e.eventType;
+  const since = sinceISO(s().range); if (since) q.since = since;
+  try { store.set({ events: { ...s().events, data: await api.search(q) } }); }
+  catch (err) { store.set({ error: err.message }); }
+}
+
+async function loadAlerts(live = false) {
   const a = s().alerts || {};
   const q = {
-    size: a.pageSize || 25, offset: (a.page || 0) * (a.pageSize || 25),
+    size: a.pageSize || 10, offset: (a.page || 0) * (a.pageSize || 10),
     event_type: 'alert', sort: 'ts', order: 'desc',
   };
   if (a.q) q.q = a.q;
   if (a.severity) q.filters = [{ field: 'data.alert.severity_label', op: 'eq', value: a.severity }];
   const since = sinceISO(s().range); if (since) q.since = since;
   try {
+    const prevTop = a.data && a.data.hits && a.data.hits[0] ? a.data.hits[0].timestamp : null;
     const [summary, data] = await Promise.all([api.alertsSummary(), api.search(q)]);
-    store.set({ alerts: { ...s().alerts, summary, data, error: null } });
+    const top = data && data.hits && data.hits[0] ? data.hits[0].timestamp : null;
+    const fresh = !!live && !!top && (!prevTop || String(top) > String(prevTop));
+    store.set({ alerts: { ...s().alerts, summary, data, error: null, fresh } });
   } catch (e) { store.set({ alerts: { ...s().alerts, error: e.message } }); }
 }
 
@@ -182,6 +201,7 @@ function applyHash() {
     : sec === 'mitre' ? 'mitre'
     : sec === 'settings' ? 'status'
     : sec === 'alerts' ? 'alerts'
+    : sec === 'events' ? 'events'
     : sec === 'network' ? 'network'
     : sec === 'dependencies' ? 'dependencies'
     : (sec === 'findings' ? 'sc' : 'siem');
@@ -195,6 +215,13 @@ function applyHash() {
     },
     groupField: params.get('g') || 'data.src_ip', geoField: params.get('m') || 'data.geoip.src_ip.iso',
   };
+  if (v === 'events') {
+    patch.events = {
+      ...(s().events || {}),
+      q: params.get('q') || '', eventType: params.get('type') || '',
+      page: parseInt(params.get('page') || '0', 10) || 0,
+    };
+  }
   if (v === 'alerts') {
     patch.alerts = {
       ...(s().alerts || {}),
@@ -203,13 +230,13 @@ function applyHash() {
     };
   }
   if (v === 'hunting') {
+    let hf = [];
+    try { hf = JSON.parse(params.get('hf') || '[]'); } catch (_) { hf = []; }
     patch.hunt = {
       ...(s().hunt || {}),
       q: params.get('q') || '', eventType: params.get('type') || '',
       page: parseInt(params.get('page') || '0', 10) || 0,
-      // A real hash navigation starts a clean hunt; conditions are not in the
-      // URL, so keeping stale ones would silently filter the new results.
-      filters: [],
+      filters: Array.isArray(hf) ? hf : [],
     };
   }
   store.set(patch);
@@ -220,7 +247,7 @@ function applyHash() {
     load(); return;
   }
   if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre'
-      || v === 'status' || v === 'alerts' || v === 'network') load(); else render();
+      || v === 'status' || v === 'alerts' || v === 'events' || v === 'network') load(); else render();
 }
 function syncControls() {
   const q = $('#search');
@@ -233,11 +260,16 @@ function syncHash() {
   if (s().view === 'hunting') {
     if (s().hunt && s().hunt.q) p.set('q', s().hunt.q);
     if (s().hunt && s().hunt.eventType) p.set('type', s().hunt.eventType);
+    if (s().hunt && s().hunt.filters && s().hunt.filters.length) p.set('hf', JSON.stringify(s().hunt.filters));
     if (s().hunt && s().hunt.page) p.set('page', String(s().hunt.page));
   } else if (s().view === 'alerts') {
     if (s().alerts && s().alerts.q) p.set('q', s().alerts.q);
     if (s().alerts && s().alerts.severity) p.set('sev', s().alerts.severity);
     if (s().alerts && s().alerts.page) p.set('page', String(s().alerts.page));
+  } else if (s().view === 'events') {
+    if (s().events && s().events.q) p.set('q', s().events.q);
+    if (s().events && s().events.eventType) p.set('type', s().events.eventType);
+    if (s().events && s().events.page) p.set('page', String(s().events.page));
   } else {
     if (s().q) p.set('q', s().q);
     if (s().eventType) p.set('type', s().eventType);
@@ -267,6 +299,7 @@ function render() {
     : s().view === 'mitre' ? renderMitre(s())
     : s().view === 'status' ? renderStatus(s())
     : s().view === 'alerts' ? renderAlerts(s())
+    : s().view === 'events' ? renderEvents(s())
     : s().view === 'network' ? renderNetwork(s())
     : s().view === 'dependencies' ? renderDependencies(s())
     : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
@@ -307,6 +340,17 @@ function scheduleReload() {
     if (s().view === 'siem') load();
   }, 2500);                                            // coalesce bursts of SSE events
 }
+function scheduleAlertReload() {
+  if (alertTimer) return;
+  alertTimer = setTimeout(() => {
+    alertTimer = null;
+    if (document.hidden) return;
+    const fly = document.getElementById('flyout');
+    if (fly && !fly.hidden) return;                       // don't clobber an open triage form
+    if (s().view === 'alerts' && (s().alerts.page || 0) === 0) loadAlerts(true);
+  }, 1500);
+}
+
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
 function openAlert(ev) {
@@ -366,6 +410,12 @@ function openCase(g) {
 }
 
 function onClick(e) {
+  const pivot = e.target.closest('[data-pivot-field]');
+  if (pivot) {
+    const filters = [{ field: pivot.dataset.pivotField, op: 'eq', value: pivot.dataset.pivotValue }];
+    location.hash = '#/hunting?hf=' + encodeURIComponent(JSON.stringify(filters));
+    return;
+  }
   const reportSave = e.target.closest('[data-report-save]');
   if (reportSave) {
     (async () => {
@@ -417,6 +467,36 @@ function onClick(e) {
   }
   const alertSig = e.target.closest('[data-alert-sig]');
   if (alertSig) { location.hash = '#/hunting?type=alert&q=' + encodeURIComponent(alertSig.dataset.alertSig); return; }
+  const eventType = e.target.closest('[data-event-type]');
+  if (eventType) {
+    const ev = s().events || {};
+    ev.eventType = ev.eventType === eventType.dataset.eventType ? '' : eventType.dataset.eventType;
+    ev.page = 0; store.set({ events: { ...ev } }); loadEvents(); return;
+  }
+  const eventSearch = e.target.closest('[data-event-search]');
+  if (eventSearch) {
+    const ev = s().events || {}; const q = document.getElementById('eventQ');
+    ev.q = q ? q.value.trim() : ''; ev.page = 0; store.set({ events: { ...ev } }); loadEvents(); return;
+  }
+  const eventClear = e.target.closest('[data-event-clear]');
+  if (eventClear) { store.set({ events: { ...(s().events || {}), q: '', eventType: '', page: 0 } }); loadEvents(); return; }
+  const eventPg = e.target.closest('[data-event-pg]');
+  if (eventPg) {
+    const ev = s().events || {}; ev.page = Math.max(0, (ev.page || 0) + parseInt(eventPg.dataset.eventPg, 10));
+    store.set({ events: { ...ev } }); loadEvents(); return;
+  }
+  const erow = e.target.closest('#app tbody tr[data-eidx]');
+  if (erow) {
+    const i = parseInt(erow.dataset.eidx, 10);
+    const ev = s().events && s().events.data && s().events.data.hits && s().events.data.hits[i];
+    if (ev) {
+      const f = document.getElementById('flyout');
+      document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || '');
+      document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2);
+      f.hidden = false;
+    }
+    return;
+  }
   const huntSave = e.target.closest('[data-hunt-save]');
   if (huntSave) {
     (async () => {
@@ -587,7 +667,7 @@ async function boot() {
   });
   document.getElementById('toolsBtn').addEventListener('click', () => { const t = document.getElementById('toolbar'); t.hidden = !t.hidden; });
   document.getElementById('flyClose').addEventListener('click', () => { document.getElementById('flyout').hidden = true; });
-  api.stream(() => scheduleReload(), (ok) => store.set({ live: ok }));
+  api.stream((ev) => { scheduleReload(); if (ev && ev.event_type === 'alert') scheduleAlertReload(); }, (ok) => store.set({ live: ok }));
   setInterval(() => { if (!document.hidden && s().view === 'siem') load(); }, 20000);
 
   // saved objects (dashboards/searches)

@@ -119,10 +119,10 @@ export function worldMap(geo, src, dst) {
   const clabels = conts.map(([t, lon, lat]) => { const [x, y] = P(lon, lat); return `<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" fill="#a7b6cc" font-size="9" font-weight="700" letter-spacing="1" text-anchor="middle" pointer-events="none">${t}</text>`; }).join('');
   let dbs = '';
   geo.forEach((c) => { const n = dst[c.iso]; if (!n) return; const [x, y] = P(c.c[0], c.c[1]); const r = (3 + (n / maxD) * 10).toFixed(1);
-    dbs += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="var(--info)" fill-opacity="0.22" stroke="var(--info)" stroke-width="1.4"><title>${esc(c.name)} — destination ×${n}</title></circle>`; });
+    dbs += `<circle class="mapnode" data-pivot-field="data.geoip.dest_ip.iso" data-pivot-value="${esc(c.iso)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="var(--info)" fill-opacity="0.22" stroke="var(--info)" stroke-width="1.4"><title>${esc(c.name)} — destination ×${n} (click to hunt)</title></circle>`; });
   let sbs = '';
   geo.forEach((c) => { const n = src[c.iso]; if (!n) return; const [x, y] = P(c.c[0], c.c[1]); const r = (2.5 + (n / maxS) * 9).toFixed(1); const col = shade(n / maxS);
-    sbs += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${col}" fill-opacity="0.8" stroke="${col}"><title>${esc(c.name)} — source ×${n}</title></circle>`; });
+    sbs += `<circle class="mapnode" data-pivot-field="data.geoip.src_ip.iso" data-pivot-value="${esc(c.iso)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${col}" fill-opacity="0.8" stroke="${col}"><title>${esc(c.name)} — source ×${n} (click to hunt)</title></circle>`; });
   const has = Object.keys(src).length || Object.keys(dst).length;
   const legend = `<div class="maplegend"><div class="lg"><span class="sw" style="background:var(--v9)"></span>source</div><div class="lg"><span class="sw" style="border:1.4px solid var(--info);background:transparent"></span>destination</div></div>`;
   const tools = `<div class="maptools"><button class="mz" data-z="1" title="Zoom in">+</button><button class="mz" data-z="-1" title="Zoom out">−</button><button class="mz" data-z="0" title="Reset">⌂</button></div>`;
