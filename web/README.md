@@ -71,8 +71,11 @@ SIEM tab shows empty/connection state; the Supply Chain tab still works offline.
 
 ## Design
 
-Dark SOC styling following Kibana/Grafana/Elastic conventions: Inter/system
-sans, 13px, flat surfaces, 4px radii; severity palette (`#f2495c` critical,
-`#ff9830` high, `#fade2a` medium, `#73bf69` low, `#5794f2` info). Rank by risk;
-gate and coverage are loud; drill-down (summary → rows → detail) is continuous;
-CSV export + print styles for reports.
+Styled to match the **Wazuh dashboard (OpenSearch Dashboards / OUI)** design
+system, using its real tokens: font `'Inter UI', -apple-system, …`, code
+`'Roboto Mono', …`; primary `#006BB4`, secondary/success `#017D73`, warning
+`#F5A700`, danger `#BD271E`; dark grays `#1D1E24` page / `#25262E` panels /
+`#343741` borders / `#DFE5EF` text / `#98A2B3` subdued; OUI viz palette
+(`#54B399 #6092C0 #E7664C #D6BF57 …`) for severity. Left collapsible nav,
+OUI panels (6px radius, subtle shadow), rank-by-risk, loud gate/coverage,
+continuous drill-down, CSV export + print.
