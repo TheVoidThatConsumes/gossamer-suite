@@ -14,6 +14,8 @@ export const state = {
   groupField: 'data.src_ip',
   geoField: 'data.geoip.src_ip.iso',
   data: null,         // last /api/search response
+  hunt: { q: '', eventType: '', filters: [], page: 0, pageSize: 25, data: null, fields: [], typeNames: [] },
+  mitre: null,
   live: null,
   error: null,
 };

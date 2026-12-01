@@ -1,8 +1,14 @@
 // api.js — client for the Ocelli server (mirrors Wazuh WzRequest / Kibana data plugin)
 const base = location.origin;
 
+async function req(path, opts = {}) {
+  const r = await fetch(base + path, Object.assign({ credentials: 'same-origin' }, opts));
+  if (r.status === 401) window.dispatchEvent(new Event('ocelli:unauthorized'));
+  return r;
+}
+
 export async function search(query) {
-  const r = await fetch(base + '/api/search', {
+  const r = await req('/api/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(query),
@@ -23,37 +29,72 @@ export function stream(onEvent, onState) {
 }
 
 export async function getWorld() {
-  try { const r = await fetch(base + '/static/worldgeo.json'); return r.ok ? await r.json() : []; }
+  try { const r = await req('/static/worldgeo.json'); return r.ok ? await r.json() : []; }
   catch (_) { return []; }
 }
 
 export async function saveSearch(name, query) {
-  const r = await fetch(base + '/api/searches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, query }) });
+  const r = await req('/api/searches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, query }) });
   return r.ok ? r.json() : null;
 }
 
 export async function listObjects(type) {
-  try { const r = await fetch(base + '/api/objects' + (type ? '?type=' + encodeURIComponent(type) : '')); return r.ok ? (await r.json()).objects : []; }
+  try { const r = await req('/api/objects' + (type ? '?type=' + encodeURIComponent(type) : '')); return r.ok ? (await r.json()).objects : []; }
   catch (_) { return []; }
 }
 export async function getObject(id) {
-  try { const r = await fetch(base + '/api/objects/' + id); return r.ok ? await r.json() : null; }
+  try { const r = await req('/api/objects/' + id); return r.ok ? await r.json() : null; }
   catch (_) { return null; }
 }
 export async function createObject(type, name, payload) {
-  try { const r = await fetch(base + '/api/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, name, payload }) }); return r.ok ? await r.json() : null; }
+  try { const r = await req('/api/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, name, payload }) }); return r.ok ? await r.json() : null; }
   catch (_) { return null; }
 }
 export async function deleteObject(id) {
-  try { await fetch(base + '/api/objects/' + id, { method: 'DELETE' }); } catch (_) {}
+  try { await req('/api/objects/' + id, { method: 'DELETE' }); } catch (_) {}
 }
 
 export async function fields() {
-  try { const r = await fetch(base + '/api/fields'); return r.ok ? (await r.json()).fields : []; }
+  try { const r = await req('/api/fields'); return r.ok ? (await r.json()).fields : []; }
   catch (_) { return []; }
 }
 
+export async function counts() {
+  try { const r = await req('/counts'); return r.ok ? (await r.json()).counts : {}; }
+  catch (_) { return {}; }
+}
+
 export async function cases() {
-  try { const r = await fetch(base + '/api/cases'); return r.ok ? (await r.json()).cases : []; }
+  try { const r = await req('/api/cases'); return r.ok ? (await r.json()).cases : []; }
   catch (_) { return []; }
+}
+
+export async function mitre() {
+  try { const r = await req('/api/mitre'); return r.ok ? await r.json() : null; }
+  catch (_) { return null; }
+}
+
+export async function me() {
+  try {
+    const r = await req('/auth/me');
+    // 401 = auth is enforced and we are not signed in; any other failure means
+    // this server simply has no auth endpoint (keep the generic shell usable).
+    if (r.status === 401) return null;
+    if (!r.ok) return { username: 'local', role: 'admin', enforced: false };
+    return await r.json();
+  } catch (_) { return { username: 'local', role: 'admin', enforced: false }; }
+}
+
+export async function login(username, password) {
+  try {
+    const r = await req('/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    return r.ok ? await r.json() : null;
+  } catch (_) { return null; }
+}
+
+export async function logout() {
+  try { await req('/auth/logout', { method: 'POST' }); } catch (_) {}
 }

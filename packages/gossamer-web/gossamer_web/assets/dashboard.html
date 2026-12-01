@@ -17,7 +17,8 @@
   <div class="spacer"></div>
   <button class="btn" id="toolsBtn">Filters ▾</button>
   <div class="live" id="live"><span class="d"></span><span id="liveTxt">Connecting</span></div>
-  <span class="avatar">A</span>
+  <span class="avatar" id="avatar" title="Account">A</span>
+  <div id="userMenu" class="savedmenu" hidden></div>
 </header>
 
 <div class="toolbar" id="toolbar" hidden>
@@ -60,6 +61,17 @@
 </nav>
 
 <main id="app" class="shell"></main>
+
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="logincard">
+    <div class="logobig">Ocelli</div>
+    <div class="loginsub">Sign in to the SIEM</div>
+    <label class="fldrow">Username<input id="loginUser" class="search" autocomplete="username" autofocus></label>
+    <label class="fldrow">Password<input id="loginPass" class="search" type="password" autocomplete="current-password"></label>
+    <button class="btn pri" type="submit" style="width:100%">Sign in</button>
+    <div id="loginErr" class="loginerr"></div>
+  </form>
+</div>
 
 <script type="module" src="/static/main.js"></script>
 </body>

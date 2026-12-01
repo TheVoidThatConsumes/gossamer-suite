@@ -5,10 +5,12 @@ import * as router from './router.js';
 import { renderSiem } from './views/siem.js';
 import { renderSupply } from './views/supply.js';
 import { renderCases } from './views/cases.js';
+import { renderHunting } from './views/hunting.js';
+import { renderMitre } from './views/mitre.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let mapView = { s: 1, cx: 380, cy: 180 }, reloadTimer = null;
+let mapView = { s: 1, cx: 380, cy: 180 }, reloadTimer = null, currentUser = null;
 
 const s = () => store.state;
 const secFilter = (sec) => sec === 'alerts' ? ['alert'] : (sec === 'network' ? ['flow', 'dns', 'http', 'tls', 'ssh'] : null);
@@ -40,9 +42,70 @@ function query() {
 
 async function load() {
   if (s().view === 'cases') { try { store.set({ cases: await api.cases() }); } catch (e) { store.set({ error: e.message }); } return; }
+  if (s().view === 'hunting') { await loadHunting(); return; }
+  if (s().view === 'mitre') {
+    try { store.set({ mitre: await api.mitre(), error: null }); }
+    catch (e) { store.set({ error: e.message }); }
+    return;
+  }
   if (s().view !== 'siem') { store.set({}); return; }
   try { const res = await api.search(query()); store.set({ data: res, error: null }); }
   catch (e) { store.set({ error: e.message }); }
+}
+
+async function loadHunting() {
+  const h = s().hunt || {};
+  try {
+    if (!h.fields || !h.fields.length) {
+      h.fields = (await api.fields()).map((f) => f.name).filter((n) => !/^data\.__?/.test(n));
+    }
+    if (!h.typeNames || !h.typeNames.length) {
+      h.typeNames = Object.keys(await api.counts()).sort();
+    }
+  } catch (_) { /* keep defaults */ }
+  const filters = (h.filters || []).filter((f) => f.field && (f.op === 'exists' || String(f.value ?? '').trim() !== ''));
+  const q = { size: h.pageSize || 25, offset: (h.page || 0) * (h.pageSize || 25), sort: 'ts', order: 'desc', filters };
+  if (h.q) q.q = h.q;
+  if (h.eventType) q.event_type = h.eventType;
+  const since = sinceISO(s().range); if (since) q.since = since;
+  try { const data = await api.search(q); store.set({ hunt: { ...s().hunt, data, error: null } }); }
+  catch (e) { store.set({ hunt: { ...s().hunt, error: e.message } }); }
+}
+
+function readHuntForm() {
+  const h = s().hunt || {};
+  const q = document.getElementById('huntQ'); if (q) h.q = q.value.trim();
+  const t = document.getElementById('huntType'); if (t) h.eventType = t.value;
+  const rows = [...document.querySelectorAll('.huntrow')];
+  if (rows.length) {
+    h.filters = rows.map((row) => ({
+      field: row.querySelector('[data-hf="field"]').value,
+      op: row.querySelector('[data-hf="op"]').value,
+      value: row.querySelector('[data-hf="value"]').value,
+    }));
+  }
+  return h;
+}
+
+function wireHunting() {
+  const run = document.querySelector('[data-hunt="run"]');
+  if (run) run.addEventListener('click', () => { const h = readHuntForm(); h.page = 0; store.set({ hunt: { ...h } }); loadHunting(); });
+  const add = document.querySelector('[data-hunt="add"]');
+  if (add) add.addEventListener('click', () => {
+    const h = readHuntForm(); h.filters = (h.filters || []).concat([{ field: h.fields && h.fields[0] || 'data.src_ip', op: 'contains', value: '' }]);
+    store.set({ hunt: { ...h } });
+  });
+  const clear = document.querySelector('[data-hunt="clear"]');
+  if (clear) clear.addEventListener('click', () => {
+    const h = s().hunt || {};
+    store.set({ hunt: { q: '', eventType: '', filters: [], page: 0, pageSize: h.pageSize || 25, data: null, fields: h.fields, typeNames: h.typeNames } });
+  });
+  document.querySelectorAll('[data-hunt-del]').forEach((b) => b.addEventListener('click', () => {
+    const h = readHuntForm(); h.filters.splice(parseInt(b.dataset.huntDel, 10), 1); store.set({ hunt: { ...h } });
+  }));
+  document.querySelectorAll('[data-hunt-pg]').forEach((b) => b.addEventListener('click', () => {
+    const h = readHuntForm(); h.page = Math.max(0, (h.page || 0) + parseInt(b.dataset.huntPg, 10)); store.set({ hunt: { ...h } }); loadHunting();
+  }));
 }
 
 function parseHash() {
@@ -53,8 +116,11 @@ function parseHash() {
 }
 function applyHash() {
   const { sec, params } = parseHash();
-  const v = sec === 'cases' ? 'cases' : ((sec === 'findings' || sec === 'dependencies') ? 'sc' : 'siem');
-  store.set({
+  const v = sec === 'cases' ? 'cases'
+    : sec === 'hunting' ? 'hunting'
+    : sec === 'mitre' ? 'mitre'
+    : ((sec === 'findings' || sec === 'dependencies') ? 'sc' : 'siem');
+  const patch = {
     sec, view: v,
     q: params.get('q') || '', range: params.get('range') || 'all',
     eventType: params.get('type') || '', page: parseInt(params.get('page') || '0', 10) || 0,
@@ -63,9 +129,20 @@ function applyHash() {
       dir: parseInt(params.get('dir') || '-1', 10) < 0 ? -1 : 1,
     },
     groupField: params.get('g') || 'data.src_ip', geoField: params.get('m') || 'data.geoip.src_ip.iso',
-  });
+  };
+  if (v === 'hunting') {
+    patch.hunt = {
+      ...(s().hunt || {}),
+      q: params.get('q') || '', eventType: params.get('type') || '',
+      page: parseInt(params.get('page') || '0', 10) || 0,
+      // A real hash navigation starts a clean hunt; conditions are not in the
+      // URL, so keeping stale ones would silently filter the new results.
+      filters: [],
+    };
+  }
+  store.set(patch);
   syncControls();
-  if (v === 'siem' || v === 'cases') load(); else render();
+  if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre') load(); else render();
 }
 function syncControls() {
   const q = $('#search');
@@ -75,10 +152,14 @@ function syncControls() {
 }
 function syncHash() {
   const p = new URLSearchParams();
-  if (s().q) p.set('q', s().q);
+  const hunting = s().view === 'hunting';
+  const qv = hunting ? ((s().hunt && s().hunt.q) || '') : s().q;
+  const tv = hunting ? ((s().hunt && s().hunt.eventType) || '') : s().eventType;
+  const pv = hunting ? ((s().hunt && s().hunt.page) || 0) : s().page;
+  if (qv) p.set('q', qv);
   if (s().range && s().range !== 'all') p.set('range', s().range);
-  if (s().eventType) p.set('type', s().eventType);
-  if (s().page) p.set('page', String(s().page));
+  if (tv) p.set('type', tv);
+  if (pv) p.set('page', String(pv));
   if (s().groupField && s().groupField !== 'data.src_ip') p.set('g', s().groupField);
   if (s().geoField && s().geoField !== 'data.geoip.src_ip.iso') p.set('m', s().geoField);
   if (s().sort && s().sort.key && s().sort.key !== 'timestamp') {
@@ -96,8 +177,12 @@ function render() {
   $('#liveTxt').textContent = offline ? 'Offline' : 'Live';
   $('#live').className = 'live' + (offline ? ' bad' : '');
   const app = $('#app');
-  app.innerHTML = s().view === 'cases' ? renderCases(s()) : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
+  app.innerHTML = s().view === 'cases' ? renderCases(s())
+    : s().view === 'hunting' ? renderHunting(s())
+    : s().view === 'mitre' ? renderMitre(s())
+    : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
+  if (s().view === 'hunting') wireHunting();
 }
 
 function applyMap() {
@@ -131,7 +216,9 @@ function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTi
 function onClick(e) {
   const crow = e.target.closest('#app tbody tr[data-cidx]');
   if (crow) { const i = parseInt(crow.dataset.cidx, 10); const g = (s().cases || [])[i]; if (g) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = g.title + ' · ' + g.host + ' (' + g.count + ')'; document.getElementById('flyBody').textContent = (g.members || []).map((m) => `${m.timestamp || ''}  ${m.signature}  ${m.src} -> ${m.dst} ${m.proto || ''}${m.rule ? '  [' + m.rule + ']' : ''}`).join('\n') || 'no members'; f.hidden = false; } return; }
+  const mitreTech = e.target.closest('[data-mitre-sig]'); if (mitreTech) { location.hash = '#/hunting?type=alert&q=' + encodeURIComponent(mitreTech.dataset.mitreSig || ''); return; }
   const row = e.target.closest('#app tbody tr[data-idx]'); if (row) { const i = parseInt(row.dataset.idx, 10); const ev = s().data && s().data.hits && s().data.hits[i]; if (ev) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || ''); document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2); f.hidden = false; } return; }
+  const hrow = e.target.closest('#app tbody tr[data-hidx]'); if (hrow) { const i = parseInt(hrow.dataset.hidx, 10); const ev = s().hunt && s().hunt.data && s().hunt.data.hits && s().hunt.data.hits[i]; if (ev) { const f = document.getElementById('flyout'); document.getElementById('flyTitle').textContent = (ev.event_type || '') + ' · ' + (ev.source || ''); document.getElementById('flyBody').textContent = JSON.stringify(ev, null, 2); f.hidden = false; } return; }
   const loadReport = e.target.closest('[data-act="load-report"]'); if (loadReport) { const f = document.getElementById('file'); if (f) f.click(); return; }
   const nav = e.target.closest('.nav[data-sec]'); if (nav) { router.go(nav.dataset.sec); return; }
   const tab = e.target.closest('.tab[data-view]'); if (tab) { router.go(tab.dataset.view === 'sc' ? 'findings' : 'overview'); return; }
@@ -183,10 +270,62 @@ window.GossamerWeb = {
   show: (v) => router.go(v === 'sc' ? 'findings' : 'overview'),
 };
 
+function showLogin(msg) {
+  const box = document.getElementById('login');
+  if (!box) return;
+  box.hidden = false;
+  const err = document.getElementById('loginErr');
+  if (err && msg) err.textContent = msg;
+  const u = document.getElementById('loginUser');
+  if (u) u.focus();
+}
+
+function onUnauthorized() {
+  currentUser = null;
+  showLogin('');
+}
+
+function renderUser() {
+  const av = document.getElementById('avatar');
+  if (!av) return;
+  if (!currentUser) { av.textContent = '?'; av.title = 'Sign in'; return; }
+  av.textContent = (currentUser.username || '?').slice(0, 1).toUpperCase();
+  av.title = currentUser.enforced
+    ? `${currentUser.username} (${currentUser.role}) — click to sign out`
+    : 'Local access — authentication disabled';
+}
+
 async function boot() {
   store.set({ geo: await api.getWorld() });
   store.subscribe(render);
   window.addEventListener('hashchange', applyHash);
+  window.addEventListener('ocelli:unauthorized', onUnauthorized);
+  currentUser = await api.me();
+  renderUser();
+  if (!currentUser) showLogin('');
+  const loginForm = document.getElementById('loginForm');
+  if (loginForm) loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = document.getElementById('loginErr');
+    if (err) err.textContent = '';
+    const ok = await api.login(
+      document.getElementById('loginUser').value.trim(),
+      document.getElementById('loginPass').value,
+    );
+    if (ok) { location.reload(); return; }
+    if (err) err.textContent = 'Invalid username or password';
+  });
+  const avatar = document.getElementById('avatar');
+  const umenu = document.getElementById('userMenu');
+  if (avatar && umenu) avatar.addEventListener('click', () => {
+    umenu.hidden = !umenu.hidden;
+    if (umenu.hidden) return;
+    if (!currentUser) { showLogin(''); umenu.hidden = true; return; }
+    umenu.innerHTML = `<div class="umhead">${esc(currentUser.username)} · ${esc(currentUser.role)}</div>` +
+      '<button class="btn" data-logout style="margin:4px 10px 8px">Sign out</button>';
+    const out = umenu.querySelector('[data-logout]');
+    if (out) out.addEventListener('click', async () => { await api.logout(); location.reload(); });
+  });
   if (!location.hash || !/^#\//.test(location.hash)) history.replaceState(null, '', '#/overview');
   applyHash();
   $('#search').addEventListener('input', debounce((e) => { store.set({ q: e.target.value.trim(), page: 0 }); load(); }, 300));
