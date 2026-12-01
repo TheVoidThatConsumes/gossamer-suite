@@ -44,8 +44,10 @@ Each section is customized from the envelope fields the tools already emit:
 | **vsac** | severity · **package** · **ecosystem** |
 | other | severity · category |
 
-(These are derived from `id`/`location`/`evidence`/`description`; no tool
-changes required. Richer native fields could unlock more.)
+These now read **native fields the tools emit in the envelope** (schema allows
+`additionalProperties`): tokenwatch `layer`/`secret_type`/`file`/`line`/`commit`;
+pipewatch `workflow`/`step`; vsac `package`/`version`/`ecosystem`/`cve`/`fixed`.
+Web falls back to parsing `id`/`location`/`evidence` when a native field is absent.
 
 ### Gate (Gossamer rule)
 
