@@ -1,15 +1,38 @@
 # Web — Gossamer dashboard
 
-Gossamer Web is a **single dashboard skeleton** with **two tabs**:
+Modular ES-module frontend (Kibana/Wazuh-style layout). Served by Ocelli at
+`/` (assets under `/static/`), and mirrored here so the suite and Ocelli share
+one Web.
 
-- **SIEM** — live security events from an Ocelli server (`/events`, `/stream`).
-- **Supply Chain** — findings from the Gossamer suite, split into **per-tool
-  collapsible sections** (`tokenwatch`, `pipewatch`, `vsac`, `molt`).
+## Structure
 
-It is one lightweight, dependency-free HTML file. No build step, no external
-fonts/assets, nothing is sent anywhere (offline-first). It is **bundled** with
-the tools that need it; a tool without Web gets no tab, and tools that ship Web
-contribute their tab(s).
+```
+web/
+  dashboard.html            thin shell (topbar, side nav, #app, flyout)
+  static/
+    main.js                 bootstrap: router + store + api + views
+    api.js                  /api/search, /api/objects, /api/fields, /api/cases, /api/report, /stream
+    store.js                observable state (single source of truth)
+    router.js               URL hash sections (#/overview, #/alerts, #/cases, …)
+    components.js           render primitives (stat, panel, bars, donut, radial,
+                            stacked histogram, world map, badges)
+    views/siem.js           aggregates -> KPIs/charts/map/table
+    views/cases.js          grouped alerts (cases) + timeline
+    views/supply.js         Gossamer-suite findings (per-tool sections)
+    styles.css              neutral Kibana/OpenCTI dark theme
+    worldgeo.json           Natural Earth 110m country geometry
+```
+
+## Running
+
+These are ES modules and call the Ocelli REST API, so they must be **served**
+over HTTP (not opened as `file://`):
+
+- **With Ocelli** (full SIEM): `ocelli up` → `http://127.0.0.1:8443/` — SIEM,
+  cases, reports, field picker all work.
+- **Standalone static server** rooted at `web/`: `python -m http.server -d web 8080`
+  → the **Supply Chain** tab works (load a `gossamer audit --json` report or
+  `GossamerWeb.load(obj)`); the SIEM tab shows offline (no `/api`).
 
 ## Supply Chain data — what it ingests
 
