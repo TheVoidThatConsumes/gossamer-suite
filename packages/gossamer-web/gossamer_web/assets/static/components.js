@@ -8,7 +8,9 @@ const PAL = ['var(--v1)', 'var(--v0)', 'var(--v9)', 'var(--v5)', 'var(--v2)', 'v
 
 export function stat(label, value, opts = {}) {
   const cls = opts.cls || '';
-  return `<div class="kpi ${cls}"><div class="l">${esc(label)}</div><div class="v ${opts.accent ? 'a' : ''}">${value}</div><div class="s">${esc(opts.sub || '')}</div></div>`;
+  // Values are usually numbers, but they can also come from URL state
+  // (e.g. the hunting event type). Escape them like every other sink.
+  return `<div class="kpi ${cls}"><div class="l">${esc(label)}</div><div class="v ${opts.accent ? 'a' : ''}">${esc(value)}</div><div class="s">${esc(opts.sub || '')}</div></div>`;
 }
 
 export function panel(title, body, extra = '') {

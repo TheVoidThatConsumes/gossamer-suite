@@ -103,6 +103,18 @@ export async function status() {
   catch (_) { return null; }
 }
 
+export async function audit(limit = 50) {
+  try {
+    // Do not use req(): a 401 here means "not an admin", not "session
+    // expired". Dispatching ocelli:unauthorized would incorrectly show the
+    // login panel to a valid viewer.
+    const r = await fetch(base + '/api/audit?limit=' + encodeURIComponent(limit), {
+      credentials: 'same-origin',
+    });
+    return r.ok ? ((await r.json()).audit || []) : [];
+  } catch (_) { return []; }
+}
+
 export async function updateAlert(eid, payload) {
   try {
     const r = await req('/api/alerts/' + encodeURIComponent(eid), {

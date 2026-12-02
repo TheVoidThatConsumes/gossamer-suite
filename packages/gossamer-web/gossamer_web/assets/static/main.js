@@ -56,8 +56,10 @@ async function load() {
     return;
   }
   if (s().view === 'status') {
-    try { store.set({ status: await api.status(), error: null }); }
-    catch (e) { store.set({ error: e.message }); }
+    try {
+      const [status, audit] = await Promise.all([api.status(), api.audit(50)]);
+      store.set({ status, audit, error: null });
+    } catch (e) { store.set({ error: e.message }); }
     return;
   }
   if (s().view === 'events') { await loadEvents(); return; }
@@ -613,7 +615,14 @@ async function exportCsv() {
       h.map((e) => [e.timestamp || '', e.event_type, e.source || '', e.host || '', JSON.stringify(e.data || {})]),
     );
   }
-  const csv = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+  // Quote cells and neutralise spreadsheet formulas (=, +, -, @) so an
+  // attacker-controlled log field cannot execute when the CSV is opened.
+  const csvCell = (c) => {
+    let s = String(c);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const csv = rows.map((r) => r.map(csvCell).join(',')).join('\n');
   const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = u; a.download = 'ocelli-export.csv'; a.click(); URL.revokeObjectURL(u);
 }
 
@@ -745,7 +754,7 @@ async function boot() {
       if (sel && !names.includes(sel)) names.unshift(sel);
       return names;
     };
-    const opts = (sel, names) => names.map((name) => `<option value="${name}" ${name === sel ? 'selected' : ''}>${name}</option>`).join('');
+    const opts = (sel, names) => names.map((name) => `<option value="${esc(name)}" ${name === sel ? 'selected' : ''}>${esc(name)}</option>`).join('');
     const grpNames = withCurrent(s().groupField, fl);
     const geoNames = withCurrent(s().geoField, fl.filter((f) => /geoip|country|\.iso$/i.test(f.name)));
     fmenu.innerHTML = `<div class="fldhead">Aggregate fields</div>

@@ -23,6 +23,7 @@ export const state = {
   diff: null,
   mitre: null,
   status: null,
+  audit: [],
   siemAvailable: true,
   live: null,
   error: null,

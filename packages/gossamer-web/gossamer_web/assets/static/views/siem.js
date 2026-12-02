@@ -19,6 +19,7 @@ function summ(e) {
     case 'fim': return `${d.change || ''} ${d.path || ''}`.trim();
     case 'sca': return `${d.path || ''} ${d.issue || ''}`.trim();
     case 'inventory': return `${d.system || ''} ${d.machine || ''}`.trim();
+    case 'health': return d.status || 'health';
     case 'malware': return d.path || 'malware';
     default: return e.event_type;
   }

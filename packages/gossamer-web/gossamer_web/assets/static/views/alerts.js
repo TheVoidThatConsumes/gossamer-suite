@@ -42,6 +42,7 @@ export function renderAlerts(state) {
       ${C.panel('Filter', `<div class="pills">${pills}</div>
         <div class="huntbar" style="margin-top:10px"><input id="alertQ" class="search" placeholder="search alerts…" value="${C.esc(a.q || '')}"><button class="btn pri" data-alert-search="1">Search</button><button class="btn" data-alert-clear="1">Clear</button></div>
         <div class="mnote">Severity comes from the detector (Suricata metadata or Sigma level). Click a signature to hunt it. Click a row to acknowledge/assign it.</div>
+        ${summary.sampled && summary.sampled < summary.total ? `<div class="mnote">Severity/signature counts sample the latest <b>${summary.sampled}</b> of <b>${summary.total}</b> alerts.</div>` : ''}
         <div class="mnote">Acknowledged: <b>${(summary.ack && summary.ack.ack) || 0}</b> · Closed: <b>${(summary.ack && summary.ack.closed) || 0}</b></div>`)}
     </div>
     <div class="panel" style="padding:0">

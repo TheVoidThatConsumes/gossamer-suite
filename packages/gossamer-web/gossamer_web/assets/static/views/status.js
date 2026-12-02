@@ -22,14 +22,15 @@ export function renderStatus(state) {
   const st = state.status || {};
   const cfg = st.config || {};
   const ingest = st.ingest || {};
+  const audit = state.audit || [];
   const counts = st.counts || {};
   const sources = st.sources || [];
   const hosts = new Set(sources.map((x) => x.host));
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
   const srcRows = sources.map((s) => {
-    const live = s.last && (Date.now() - new Date(s.last).getTime()) < 300000;
-    return `<tr><td><span class="okdot${live ? '' : ' dimdot'}"></span>${C.esc(s.source)}</td><td class="dim">${C.esc(s.host)}</td><td>${s.count}</td><td class="dim">${C.esc(ago(s.last))}</td></tr>`;
+    const live = s.last && !s.stale;
+    return `<tr><td><span class="okdot${live ? '' : ' dimdot'}"></span>${C.esc(s.source)}</td><td class="dim">${C.esc(s.host)}</td><td>${s.count}</td><td class="dim">${C.esc(ago(s.last))}${s.stale ? ' · stale' : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="empty">no events yet</td></tr>';
 
   const typeRows = Object.entries(counts).sort((a, b) => b[1] - a[1])
@@ -70,6 +71,9 @@ export function renderStatus(state) {
     <div class="panel"><h3>Recent ingest rejects</h3>
       ${(ingest.recent_rejects || []).length ? `<table><thead><tr><th>Time</th><th>Type</th><th>Source</th><th>Error</th></tr></thead><tbody>${(ingest.recent_rejects || []).slice().reverse().map((r) => `<tr><td class="dim">${C.esc(ago(r.time))}</td><td>${C.esc(r.event_type || '')}</td><td class="dim">${C.esc(r.source || '')}</td><td class="dim">${C.esc(r.error || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No rejected events since this server started.</div>'}
       <div class="mnote">Validation failures are kept in memory (last 100) and reset on restart.</div>
+    </div>
+    <div class="panel"><h3>Audit trail</h3>
+      ${audit.length ? `<table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>${audit.map((a) => `<tr><td class="dim">${C.esc(a.ts || '')}</td><td>${C.esc(a.actor || '')}</td><td>${C.esc(a.action || '')}</td><td class="dim">${C.esc(a.target || '')}</td><td class="dim mono" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${C.esc(a.detail || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No audit entries visible (admin role required).</div>'}
     </div>
     <div class="panel">
       <div class="huntbar"><span class="dim">Settings are file-managed (users, TLS, retention, GeoIP).</span><span class="spacer"></span><button class="btn" data-act="status-refresh">Refresh</button></div>
