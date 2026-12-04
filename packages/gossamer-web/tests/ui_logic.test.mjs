@@ -18,6 +18,11 @@ import {
   jobSucceeded,
   rpoInfo,
   scheduleSummary,
+  normalizeMfaEnrollment,
+  buildOtpauthUri,
+  normalizeTargetSecurity,
+  sanitizeSetupDraft,
+  normalizeSetupDraft,
 } from '../gossamer_web/assets/static/lib/format.js';
 
 const ocelliCaps = {
@@ -186,4 +191,97 @@ test('schedule summary describes the configured cadence', () => {
   assert.equal(scheduleSummary({ enabled: true, at: '03:30' }), 'daily at 03:30');
   assert.equal(scheduleSummary({ enabled: true, mode: 'weekly', day: 'Sunday', at: '04:00' }), 'weekly on Sunday at 04:00');
   assert.equal(scheduleSummary({ enabled: false }), 'manual');
+});
+
+test('MFA enrolment normalisation accepts nested shapes and never invents material', () => {
+  const direct = normalizeMfaEnrollment({
+    secret: 'JBSWY3DPEHPK3PXP',
+    provisioning_uri: 'otpauth://totp/Ocelli:admin?secret=JBSWY3DPEHPK3PXP',
+    recovery_codes: ['AAAA-BBBB', 'CCCC-DDDD'],
+  });
+  assert.equal(direct.secret, 'JBSWY3DPEHPK3PXP');
+  assert.equal(direct.provisioningUri.startsWith('otpauth://'), true);
+  assert.deepEqual(direct.recoveryCodes, ['AAAA-BBBB', 'CCCC-DDDD']);
+  assert.equal(direct.hasMaterial, true);
+
+  const nested = normalizeMfaEnrollment({
+    mfa: { shared_secret: 'NESTED', otpauth_url: 'otpauth://totp/x', backup_codes: 'one\ntwo' },
+  });
+  assert.equal(nested.secret, 'NESTED');
+  assert.deepEqual(nested.recoveryCodes, ['one', 'two']);
+
+  const empty = normalizeMfaEnrollment({});
+  assert.equal(empty.hasMaterial, false);
+  assert.equal(empty.secret, '');
+  assert.deepEqual(empty.recoveryCodes, []);
+  assert.equal(buildOtpauthUri('', 'admin'), '');
+  assert.match(buildOtpauthUri('JBSWY3DPEHPK3PXP', 'admin'), /^otpauth:\/\/totp\/Ocelli%3Aadmin\?/);
+});
+
+test('target security indicators never promote unknown to green', () => {
+  const unknown = normalizeTargetSecurity({});
+  assert.equal(unknown.tls, 'unknown');
+  assert.equal(unknown.version, '');
+  assert.equal(unknown.objectLock, 'unknown');
+
+  const reported = normalizeTargetSecurity({
+    secure: true, smb_version: '3.1.1', object_lock: false,
+  });
+  assert.equal(reported.tls, 'yes');
+  assert.equal(reported.version, '3.1.1');
+  assert.equal(reported.objectLock, 'no');
+
+  const off = normalizeTargetSecurity({ tls: false, tls_required: true });
+  assert.equal(off.tls, 'no');
+});
+
+test('setup draft sanitation drops credential-shaped fields and private keys', () => {
+  const clean = sanitizeSetupDraft({
+    tls: { enabled: true, hostname: 'ocelli.example', cert_path: '/etc/ocelli/tls/server.crt' },
+    data: { retention_days: 30, storage_backend: 'sqlite' },
+    password: 'never',
+    nested: {
+      secret: 'never',
+      secretKey: 'never',
+      token: 'never',
+      private_key: 'never',
+      notes: 'keep me',
+      pem: '-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----',
+    },
+    list: [{ api_key: 'never', value: 1 }],
+  });
+  assert.equal(clean.tls.hostname, 'ocelli.example');
+  assert.equal(clean.data.retention_days, 30);
+  assert.equal(clean.nested.notes, 'keep me');
+  assert.equal('password' in clean, false);
+  assert.equal('secret' in clean.nested, false);
+  assert.equal('secretKey' in clean.nested, false);
+  assert.equal('token' in clean.nested, false);
+  assert.equal('private_key' in clean.nested, false);
+  assert.equal('pem' in clean.nested, false);
+  assert.equal('api_key' in clean.list[0], false);
+  assert.equal(clean.list[0].value, 1);
+});
+
+test('setup draft normalisation accepts envelopes and safe defaults', () => {
+  const d = normalizeSetupDraft({
+    draft: {
+      tls: { enabled: true, mode: 'existing', hostname: 'ocelli.example', port: 8443, cert_path: '/x.pem' },
+      data: { retention_days: 90, storage_backend: 'postgres' },
+      protection: { enabled: true, offsite_kind: 's3', offsite_endpoint: 's3.example' },
+    },
+  });
+  assert.equal(d.tls.enabled, true);
+  assert.equal(d.tls.mode, 'existing');
+  assert.equal(d.tls.listen_host, '127.0.0.1');
+  assert.equal(d.tls.port, 8443);
+  assert.equal(d.data.retention_days, 90);
+  assert.equal(d.protection.offsite_kind, 's3');
+  assert.equal(d.protection.offsite_endpoint, 's3.example');
+
+  const empty = normalizeSetupDraft({});
+  assert.equal(empty.tls.enabled, false);
+  assert.equal(empty.tls.port, 443);
+  assert.equal(empty.data.retention_days, 30);
+  assert.equal(empty.protection.offsite_kind, 'none');
 });

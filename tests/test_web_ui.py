@@ -87,6 +87,61 @@ def test_protection_contract_paths_and_states():
     assert "RPO" in protection
 
 
+def test_identity_management_contract_and_secret_handling():
+    api = (STATIC / "api.js").read_text()
+    settings = (STATIC / "views" / "settings.js").read_text()
+    for path in [
+        "/api/v1/admin/identity/users/",
+        "/mfa/enable",
+        "/mfa/disable",
+        "/mfa/recovery",
+    ]:
+        assert path in api, path
+    for name in ["identityDeleteUser", "identityEnableMfa",
+                 "identityDisableMfa", "identityResetRecoveryCodes"]:
+        assert name in api, name
+    for phrase in ["DELETE ", "ENABLE MFA ", "DISABLE MFA ", "RESET MFA "]:
+        assert phrase in settings, phrase
+    assert "Step-up verification failed" in settings
+    assert "Re-authenticate as administrator" in settings
+    assert "shown once" in settings.lower()
+    assert "localStorage" not in settings
+
+
+def test_protection_credentials_are_write_only_and_offsite_stays_amber():
+    api = (STATIC / "api.js").read_text()
+    protection = (STATIC / "views" / "protection.js").read_text()
+    assert "/api/v1/admin/protection/credentials" in api
+    assert "storeProtectionCredentials" in api
+    assert "targetS3SecretKey" in protection
+    assert "targetSmbPassword" in protection
+    assert "targetS3AccessKey" in protection
+    assert "access_key_id" in protection
+    assert "object_lock" in protection
+    assert "testProtection" in protection
+    assert "off-site: absent" in protection
+    assert "local-only" in protection.lower()
+    assert "localStorage" not in protection
+    # Off-site state is server-reported, never asserted by a client checkbox.
+    assert "configured: checked" not in protection
+    assert "Credential endpoint is not available" in protection
+
+
+def test_setup_draft_contract_is_non_secret_and_not_applied():
+    api = (STATIC / "api.js").read_text()
+    setup = (STATIC / "views" / "setup.js").read_text()
+    assert "/api/v1/system/setup/draft" in api
+    assert "setupDraft" in api and "saveSetupDraft" in api
+    assert "setupDraft" in setup
+    assert "sanitizeSetupDraft" in setup
+    assert "draft saved, not applied" in setup.lower()
+    assert "review-only" in setup.lower()
+    assert "POST /api/v1/system/setup" in setup
+    assert "setupAdmin" in api
+    assert "setupDraftPassword" not in setup
+    assert re.search(r"localStorage\.setItem\([^;]*(password|secret|token|private)", setup, re.I) is None
+
+
 def test_setup_wizard_contract_and_standalone_guards():
     main = (STATIC / "main.js").read_text()
     setup = (STATIC / "views" / "setup.js").read_text()
