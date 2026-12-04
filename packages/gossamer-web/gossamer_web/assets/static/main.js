@@ -1087,7 +1087,7 @@ async function boot() {
       const sso = document.createElement('a');
       sso.className = 'btn pri';
       sso.style.cssText = 'display:block;text-align:center;margin:8px 0;text-decoration:none';
-      sso.textContent = 'Sign in with ' + (p.name || key.toUpperCase());
+      sso.textContent = 'SIGN IN';
       sso.href = href + '?next=' + encodeURIComponent('/');
       loginForm.insertBefore(sso, err);
     });
