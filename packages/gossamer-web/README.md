@@ -22,6 +22,29 @@ it (`/tabs` empty), so Web does not fabricate a SIEM. The Supply Chain consumer
 ships with this package and can render uploaded/stored reports even when no
 suite tool is installed.
 
+## Control surface
+
+When Ocelli is present, Web also serves `#/setup` and Settings
+(`#/settings`): identity, retention, sensors, protection, system state, and
+danger-zone controls. These pages are capability-gated and render explicit
+unavailable/degraded states for missing endpoints; they never show an
+optimistic empty success.
+
+- `#/setup` — resumable five-stage bootstrap wizard (system check, admin
+  identity, network/TLS, data/protection, review). Network/TLS and
+  data/protection are optional review stages; the current Ocelli setup API only
+  writes the bootstrap administrator.
+- `#/settings/protection` — target configuration, test/backup/verify jobs,
+  staged restore with typed confirmation and re-auth fields, restore points,
+  off-site/RPO status, and one-time recovery-kit handling.
+- `#/headless` and `headless.html` — minimal status/setup fallback that does not
+  load the Web dashboard. `headless.html` is self-contained (inline CSS, no
+  external assets, no admin calls) and can be served by Ocelli when Web is not
+  installed.
+
+The server-side shapes and remaining integration work are documented in
+[`docs/ADMIN-API.md`](docs/ADMIN-API.md).
+
 ```python
 import gossamer_web
 print(gossamer_web.WEB_DIR)  # .../gossamer_web/assets
