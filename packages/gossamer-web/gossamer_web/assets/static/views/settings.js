@@ -4,7 +4,7 @@
 import * as C from '../components.js';
 import * as api from '../api.js';
 import * as store from '../store.js';
-import { normalizeCapabilities, capState, fmtDate, fmtDuration, timeAgo, firstDefined } from '../lib/format.js';
+import { normalizeCapabilities, capState, fmtDuration, timeAgo, firstDefined } from '../lib/format.js';
 import { renderHealthPanels } from './status.js';
 
 const PAGE_META = {

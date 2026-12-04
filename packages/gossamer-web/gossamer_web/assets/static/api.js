@@ -80,6 +80,39 @@ export async function capabilities() {
   return apiFetch('/api/v1/system/capabilities');
 }
 
+export async function setupState() {
+  return apiFetch('/api/v1/system/setup');
+}
+
+// The in-tree setup API creates the bootstrap administrator and returns the
+// new setup state. Only the two documented fields are sent.
+export async function setupAdmin(username, password) {
+  return apiFetch('/api/v1/system/setup', {
+    method: 'POST',
+    body: { admin_username: username, password },
+  });
+}
+
+export async function health() {
+  return apiFetch('/health', { timeout: 6000 });
+}
+
+// Probe for the Ocelli tab registration without treating a missing server as
+// a successful empty answer. Web uses this to enter standalone mode.
+export async function tabsProbe() {
+  try {
+    const r = await fetch(base + '/tabs', {
+      credentials: 'same-origin', cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    if (!r.ok) return { ok: false, status: r.status, tabs: [] };
+    const data = await r.json().catch(() => ({}));
+    return { ok: true, status: r.status, tabs: Array.isArray(data.tabs) ? data.tabs : [] };
+  } catch (_) {
+    return { ok: false, status: 0, tabs: [] };
+  }
+}
+
 export async function identityUsers() {
   return apiFetch('/api/v1/admin/identity/users');
 }

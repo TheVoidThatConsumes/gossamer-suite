@@ -24,6 +24,10 @@ EXPECTED = [
     "static/views/cases.js",
     "static/views/settings.js",
     "static/views/protection.js",
+    "static/views/setup.js",
+    "static/views/headless.js",
+    "static/headless.js",
+    "headless.html",
 ]
 
 

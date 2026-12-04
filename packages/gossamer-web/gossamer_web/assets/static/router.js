@@ -1,5 +1,5 @@
 // router.js — URL hash routing (Wazuh router-search / Kibana URL state)
-export const SECTIONS = ['overview', 'alerts', 'cases', 'events', 'network', 'hunting', 'mitre', 'settings', 'findings', 'dependencies', 'reports', 'sc-overview'];
+export const SECTIONS = ['overview', 'alerts', 'cases', 'events', 'network', 'hunting', 'mitre', 'settings', 'setup', 'headless', 'findings', 'dependencies', 'reports', 'sc-overview'];
 
 export function current() {
   const m = (location.hash || '').match(/^#\/([a-z-]+)(?:\/([a-z-]+))?/);

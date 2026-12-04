@@ -33,7 +33,11 @@ def test_expected_control_surface_files_exist():
         "static/lib/format.js",
         "static/views/settings.js",
         "static/views/protection.js",
+        "static/views/setup.js",
+        "static/views/headless.js",
+        "static/headless.js",
         "static/views/status.js",
+        "headless.html",
     ]:
         assert (ASSETS / rel).is_file(), rel
 
@@ -83,6 +87,42 @@ def test_protection_contract_paths_and_states():
     assert "RPO" in protection
 
 
+def test_setup_wizard_contract_and_standalone_guards():
+    main = (STATIC / "main.js").read_text()
+    setup = (STATIC / "views" / "setup.js").read_text()
+    api = (STATIC / "api.js").read_text()
+    router = (STATIC / "router.js").read_text()
+
+    assert "renderSetup" in main and "loadSetup" in main
+    assert "tabsProbe" in main and "tabsProbe" in api
+    assert "'setup'" in router and "'headless'" in router
+    assert "/api/v1/system/setup" in api
+    assert "admin_username" in api
+    assert "setupAdmin" in api
+
+    for stage in ["System check", "Admin identity", "Network & TLS",
+                  "Data & protection", "Review & finish"]:
+        assert stage in setup, stage
+    assert "Skip optional step" in setup
+    assert "resume" in setup.lower()
+
+    # The wizard may persist a username and step, but never a password.
+    assert re.search(r"localStorage\.setItem\([^;]*password", setup, re.I) is None
+    assert "Password" in setup
+
+
+def test_headless_fallback_is_self_contained_and_read_only():
+    html = (ASSETS / "headless.html").read_text()
+    js = (STATIC / "headless.js").read_text()
+    assert "/static/headless.js" in html
+    assert "running without the Web dashboard" in html
+    assert "/api/v1/system/setup" in html
+    assert "/health" in js
+    assert "/api/v1/system/capabilities" in js
+    assert "/api/v1/admin" not in js
+    assert "https://" not in html and "http://" not in html
+
+
 def test_dashboard_has_live_region_and_dialog_root():
     html = (ASSETS / "dashboard.html").read_text()
     assert 'id="toastRegion"' in html
@@ -95,7 +135,7 @@ def test_no_external_runtime_dependencies():
     allowed = re.compile(r"^https?://www\.w3\.org/")
     offenders: list[str] = []
     for path in [*STATIC.rglob("*.js"), *STATIC.rglob("*.css"),
-                 ASSETS / "dashboard.html"]:
+                 *ASSETS.glob("*.html")]:
         text = path.read_text()
         for match in re.finditer(r"https?://[^\s'\"<>]+", text):
             if not allowed.match(match.group(0)):

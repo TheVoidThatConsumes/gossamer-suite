@@ -89,7 +89,7 @@ function saveMsg(text, kind = '') {
   el.textContent = text || '';
 }
 
-function kitWarning(p, caps, prot) {
+function kitWarning(p, prot) {
   if (!p) return '';
   const kitAcked = p.recoveryKit && readAcks().has(String(p.recoveryKit.id || 'kit'));
   if (p.recoveryKit && !kitAcked) {
@@ -325,7 +325,7 @@ export function renderProtection(state) {
 
   const p = normalizeProtection(prot.data);
   return page(`
-    ${kitWarning(p, caps, prot)}
+    ${kitWarning(p, prot)}
     ${offsiteWarning(p)}
     ${extraWarning(p)}
     ${statusCards(p)}
