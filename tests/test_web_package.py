@@ -16,11 +16,13 @@ EXPECTED = [
     "static/store.js",
     "static/router.js",
     "static/components.js",
+    "static/lib/format.js",
     "static/styles.css",
     "static/worldgeo.json",
     "static/views/siem.js",
     "static/views/supply.js",
     "static/views/cases.js",
+    "static/views/settings.js",
 ]
 
 

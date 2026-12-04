@@ -7,7 +7,7 @@ import { renderSupply } from './views/supply.js';
 import { renderCases } from './views/cases.js';
 import { renderHunting } from './views/hunting.js';
 import { renderMitre } from './views/mitre.js';
-import { renderStatus } from './views/status.js';
+import { renderSettings, loadSettings, wireSettings } from './views/settings.js';
 import { renderAlerts } from './views/alerts.js';
 import { renderEvents } from './views/events.js';
 import { renderReports } from './views/reports.js';
@@ -56,14 +56,12 @@ async function load() {
     return;
   }
   if (s().view === 'status') {
-    try {
-      const [status, audit, detections] = await Promise.all([
-        api.status(), api.audit(50), api.detections(),
-      ]);
-      store.set({ status, audit, detections, error: null });
-    } catch (e) { store.set({ error: e.message }); }
+    // Legacy section name: settings owns runtime health now.
+    store.set({ view: 'settings', sec: 'settings' });
+    await loadSettings();
     return;
   }
+  if (s().view === 'settings') { await loadSettings(); return; }
   if (s().view === 'events') { await loadEvents(); return; }
   if (s().view === 'alerts') { await loadAlerts(); return; }
   if (s().view === 'network') { await loadNetwork(); return; }
@@ -244,16 +242,16 @@ function wireHunting() {
 
 function parseHash() {
   const h = location.hash || '#/overview';
-  const mm = h.match(/^#\/([a-z-]+)(?:\?(.*))?$/);
+  const mm = h.match(/^#\/([a-z-]+)(?:\/([a-z-]+))?(?:\?(.*))?$/);
   const sec = mm ? mm[1] : 'overview';
-  return { sec, params: new URLSearchParams((mm && mm[2]) || '') };
+  return { sec, sub: (mm && mm[2]) || '', params: new URLSearchParams((mm && mm[3]) || '') };
 }
 function applyHash() {
-  const { sec, params } = parseHash();
+  const { sec, sub, params } = parseHash();
   const v = sec === 'cases' ? 'cases'
     : sec === 'hunting' ? 'hunting'
     : sec === 'mitre' ? 'mitre'
-    : sec === 'settings' ? 'status'
+    : sec === 'settings' ? 'settings'
     : sec === 'alerts' ? 'alerts'
     : sec === 'events' ? 'events'
     : sec === 'network' ? 'network'
@@ -261,8 +259,9 @@ function applyHash() {
     : sec === 'reports' ? 'reports'
     : sec === 'sc-overview' ? 'sc-overview'
     : (sec === 'findings' ? 'sc' : 'siem');
+  const settingsSub = sec === 'settings' && ['identity', 'data', 'sensors', 'system', 'danger'].includes(sub) ? sub : '';
   const patch = {
-    sec, view: v,
+    sec, view: v, settingsSub,
     q: params.get('q') || '', range: params.get('range') || 'all',
     eventType: params.get('type') || '', page: parseInt(params.get('page') || '0', 10) || 0,
     sort: {
@@ -304,7 +303,7 @@ function applyHash() {
   }
   if (v === 'reports' || v === 'sc-overview') { load(); return; }
   if (v === 'siem' || v === 'cases' || v === 'hunting' || v === 'mitre'
-      || v === 'status' || v === 'alerts' || v === 'events' || v === 'network'
+      || v === 'settings' || v === 'alerts' || v === 'events' || v === 'network'
       || v === 'reports' || v === 'sc-overview') load(); else render();
 }
 function syncControls() {
@@ -328,7 +327,7 @@ function syncHash() {
     if (s().events && s().events.q) p.set('q', s().events.q);
     if (s().events && s().events.eventType) p.set('type', s().events.eventType);
     if (s().events && s().events.page) p.set('page', String(s().events.page));
-  } else if (!['sc', 'dependencies', 'reports', 'sc-overview'].includes(s().view)) {
+  } else if (!['sc', 'dependencies', 'reports', 'sc-overview', 'settings'].includes(s().view)) {
     if (s().q) p.set('q', s().q);
     if (s().eventType) p.set('type', s().eventType);
     if (s().page) p.set('page', String(s().page));
@@ -342,7 +341,10 @@ function syncHash() {
     p.set('dir', String(s().sort.dir || -1));
   }
   const qs = p.toString();
-  const h = '#/' + s().sec + (qs ? ('?' + qs) : '');
+  const path = s().sec === 'settings' && s().settingsSub
+    ? '#/settings/' + s().settingsSub
+    : '#/' + s().sec;
+  const h = path + (qs ? ('?' + qs) : '');
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 function render() {
@@ -369,12 +371,12 @@ function render() {
   $('#liveTxt').textContent = offline ? 'Offline' : 'Live';
   $('#live').className = 'live' + (offline ? ' bad' : '');
   const app = $('#app');
-  const noSiem = s().siemAvailable === false && !scMode;
+  const noSiem = s().siemAvailable === false && !scMode && s().view !== 'settings';
   app.innerHTML = noSiem ? `<div class="big"><h2>SIEM consumer not installed</h2><p>This Web is not being served by the Ocelli SIEM. The SIEM tab and its sidebar are not registered.</p><p><a class="btn pri" href="#/sc-overview">Open Supply Chain</a></p></div>`
     : s().view === 'cases' ? renderCases(s())
     : s().view === 'hunting' ? renderHunting(s())
     : s().view === 'mitre' ? renderMitre(s())
-    : s().view === 'status' ? renderStatus(s())
+    : s().view === 'settings' ? renderSettings(s())
     : s().view === 'alerts' ? renderAlerts(s())
     : s().view === 'events' ? renderEvents(s())
     : s().view === 'network' ? renderNetwork(s())
@@ -384,6 +386,7 @@ function render() {
     : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
   if (s().view === 'hunting') wireHunting();
+  if (s().view === 'settings') wireSettings();
 }
 
 function applyMap() {

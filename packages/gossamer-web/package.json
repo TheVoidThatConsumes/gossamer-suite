@@ -1,0 +1,6 @@
+{
+  "name": "gossamer-web-assets",
+  "private": true,
+  "type": "module",
+  "description": "Static Gossamer Web assets. No runtime dependencies and no build step."
+}

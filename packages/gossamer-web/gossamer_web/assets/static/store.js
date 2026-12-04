@@ -4,6 +4,7 @@ const listeners = new Set();
 export const state = {
   sec: 'overview',
   view: 'siem',
+  settingsSub: '',
   q: '',
   range: 'all',       // all | 1h | 24h | 7d | 30d
   page: 0,
@@ -23,6 +24,9 @@ export const state = {
   diff: null,
   mitre: null,
   status: null,
+  statusAt: 0,
+  capabilities: { status: 'unknown', http: 0, data: null, error: '', at: 0 },
+  identity: { status: 'idle', users: [], error: '', http: 0 },
   audit: [],
   caseWindow: 86400,
   siemAvailable: true,
