@@ -298,26 +298,13 @@ this shape:
 - The setup wizard persists only `{step, admin_username, skipped}` in local
   storage. It never persists a password or a setup draft secret.
 
-## What the Ocelli integration must add/serve
+## Ocelli integration status
 
-1. Serve this package's assets and route `/headless` to `headless.html` (or the
-   equivalent Ocelli-native fallback). The page is self-contained and does not
-   require the Web modules or fonts.
-2. Route `PUT /api/v1/admin/protection` (the in-tree server currently only wires
-   the POST handler for the same path).
-3. Add `POST /api/v1/admin/protection/test`,
-   `POST /api/v1/admin/protection/credentials`, and
-   `POST /api/v1/admin/protection/recovery-kit` implementations, or keep
-   returning 404 so Web shows the explicit unavailable state.
-4. Add `GET/PUT /api/v1/admin/identity/users`,
-   `DELETE /api/v1/admin/identity/users/{username}`, and the three
-   `/mfa/{enable,disable,recovery}` endpoints with server-side `reauth`
-   validation.
-5. Have the restore handler verify `reauth` in addition to the exact `RESTORE`
-   confirmation phrase.
-6. Add `GET/PUT /api/v1/system/setup/draft` with non-secret draft validation and
-   an explicit "not applied" lifecycle, or keep returning 404 so the setup wizard
-   stays review-only.
-7. Keep `/api/v1/system/capabilities`, `/api/v1/system/setup`, `/health`, and
-   `/tabs` reachable without the full Web dashboard for headless/standalone
-   operation.
+The current Ocelli build implements the contracts above: `PUT`/`POST`
+protection, connection test, write-only credentials, one-time recovery-kit
+download, identity delete/MFA, server-side step-up, durable jobs, and
+`GET/PUT/DELETE /api/v1/system/setup/draft`. SMB connection testing still
+requires an OS-mounted share and returns 501 with an explicit message; off-site
+state remains amber until the control plane reports a real configured target.
+The Web keeps its 404/501 fallbacks so it remains usable with older or
+headless-only Ocelli builds.

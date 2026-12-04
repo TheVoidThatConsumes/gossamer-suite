@@ -334,7 +334,7 @@ function credentialsPanel(p) {
     <div id="protectionCredTarget" class="field-help">${applies ? `Selected target: ${C.esc(protectionKind(kind))}. Enter a new secret in the selected target fields above. A blank secret is never sent.` : 'Select an SMB or S3 target to store credentials. Local disk and USB targets do not use credentials.'}</div>
     <fieldset class="fieldset"><legend>Re-authenticate as administrator</legend>
       <div class="form-grid">
-        ${C.field({ id: 'protReauthPassword', label: 'Your current password', type: 'password', required: true, autocomplete: 'current-password', help: 'Sent only with the credential write; never persisted.' })}
+        ${C.field({ id: 'protReauthPassword', label: 'Your current password (optional for a fresh SSO session)', type: 'password', optional: true, autocomplete: 'current-password', help: 'Used only when the admin session is older than 15 minutes; never persisted.' })}
         ${C.field({ id: 'protReauthOtp', label: 'Authenticator code', type: 'text', autocomplete: 'one-time-code', inputmode: 'numeric', optional: true })}
       </div>
     </fieldset>
@@ -897,12 +897,6 @@ async function storeCredentials(btn) {
     return;
   }
   const reauth = readProtectionReauth();
-  if (!reauth.password) {
-    setCredMsg('Re-authentication is required before storing credentials.', 'bad');
-    const field = document.getElementById('protReauthPassword');
-    if (field) field.focus();
-    return;
-  }
   btn.disabled = true;
   btn.textContent = 'Storing…';
   setCredMsg('Sending the credential once to the control plane…');

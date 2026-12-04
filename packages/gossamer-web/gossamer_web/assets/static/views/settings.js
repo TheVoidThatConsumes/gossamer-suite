@@ -776,7 +776,7 @@ function openIdentityActionDialog(user, key) {
     ${ack}
     <fieldset class="fieldset"><legend>Re-authenticate as administrator</legend>
       <div class="form-grid">
-        ${C.field({ id: 'reauthPassword', label: 'Your current password', type: 'password', required: true, autocomplete: 'current-password', help: 'Sent only with this request; never persisted.' })}
+        ${C.field({ id: 'reauthPassword', label: 'Your current password (optional for a fresh SSO session)', type: 'password', optional: true, autocomplete: 'current-password', help: 'Used only when the admin session is older than 15 minutes; never persisted.' })}
         ${C.field({ id: 'reauthOtp', label: 'Authenticator code', type: 'text', autocomplete: 'one-time-code', inputmode: 'numeric', optional: true })}
       </div>
     </fieldset>
@@ -816,12 +816,6 @@ function openIdentityActionDialog(user, key) {
       }
     }
     const reauth = readReauth();
-    if (!reauth.password) {
-      if (err) err.textContent = 'Re-authentication is required before changing an account.';
-      const pw = document.getElementById('reauthPassword');
-      if (pw) pw.focus();
-      return;
-    }
     btn.disabled = true;
     btn.textContent = action.busy;
     if (err) err.textContent = '';
