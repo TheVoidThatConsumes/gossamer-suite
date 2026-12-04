@@ -23,6 +23,7 @@ EXPECTED = [
     "static/views/supply.js",
     "static/views/cases.js",
     "static/views/settings.js",
+    "static/views/protection.js",
 ]
 
 

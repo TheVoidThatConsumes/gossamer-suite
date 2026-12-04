@@ -92,6 +92,57 @@ export async function identitySaveUser(user, reauth) {
   return apiFetch('/api/v1/admin/identity/users', { method: 'PUT', body });
 }
 
+/* ===== protection ===== */
+
+export async function protection() {
+  return apiFetch('/api/v1/admin/protection');
+}
+
+// Save the flat contract shape {target,schedule,retention,offsite}. Some
+// in-tree control planes route PUT slowly; fall back to POST only on a clear
+// 404/405 for the PUT itself, never after an auth or validation failure.
+export async function saveProtection(config, reauth) {
+  const body = { ...config };
+  if (reauth && (reauth.password || reauth.otp)) body.reauth = reauth;
+  let res = await apiFetch('/api/v1/admin/protection', { method: 'PUT', body });
+  if (res.status === 404 || res.status === 405) {
+    res = await apiFetch('/api/v1/admin/protection', { method: 'POST', body });
+  }
+  return res;
+}
+
+export async function testProtection(config) {
+  return apiFetch('/api/v1/admin/protection/test', { method: 'POST', body: config || {} });
+}
+
+export async function startProtectionBackup(reauth) {
+  const body = reauth && (reauth.password || reauth.otp) ? { reauth } : {};
+  return apiFetch('/api/v1/admin/protection/backup', { method: 'POST', body });
+}
+
+export async function startProtectionVerify(reauth) {
+  const body = reauth && (reauth.password || reauth.otp) ? { reauth } : {};
+  return apiFetch('/api/v1/admin/protection/verify', { method: 'POST', body });
+}
+
+export async function protectionJob(id) {
+  return apiFetch('/api/v1/admin/jobs/' + encodeURIComponent(id));
+}
+
+export async function restoreProtection(snapshot, confirm, reauth) {
+  const body = { snapshot, confirm };
+  if (reauth && (reauth.password || reauth.otp)) body.reauth = reauth;
+  return apiFetch('/api/v1/admin/protection/restore', { method: 'POST', body });
+}
+
+// The recovery-kit endpoint is not part of the minimal in-tree control plane
+// yet. The UI calls it only on explicit request and renders the 404 as an
+// unavailable state; it never invents a kit.
+export async function requestRecoveryKit(reauth) {
+  const body = reauth && (reauth.password || reauth.otp) ? { reauth } : {};
+  return apiFetch('/api/v1/admin/protection/recovery-kit', { method: 'POST', body });
+}
+
 export async function search(query) {
   const r = await req('/api/search', {
     method: 'POST',

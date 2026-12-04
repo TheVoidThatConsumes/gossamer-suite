@@ -27,6 +27,7 @@ export const state = {
   statusAt: 0,
   capabilities: { status: 'unknown', http: 0, data: null, error: '', at: 0 },
   identity: { status: 'idle', users: [], error: '', http: 0 },
+  protection: { status: 'idle', http: 0, data: null, error: '', at: 0 },
   audit: [],
   caseWindow: 86400,
   siemAvailable: true,

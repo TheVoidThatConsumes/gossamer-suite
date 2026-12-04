@@ -164,3 +164,182 @@ export function passwordStrength(password) {
     : score >= 3 ? 'fair' : 'weak';
   return { score, label, issues };
 }
+
+/* ===== protection contract normalisation ===== */
+
+export function normalizeRecoveryKit(value) {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    return { id: 'kit', codes: [], text: value, created: null };
+  }
+  if (Array.isArray(value)) {
+    const codes = value.map((v) => String(v));
+    return { id: 'kit', codes, text: codes.join('\n'), created: null };
+  }
+  if (!isObject(value)) return null;
+  if (isObject(value.kit)) return normalizeRecoveryKit(value.kit);
+  if (isObject(value.recovery_kit)) return normalizeRecoveryKit(value.recovery_kit);
+  const codes = (Array.isArray(value.codes) ? value.codes
+    : Array.isArray(value.keys) ? value.keys
+      : Array.isArray(value.words) ? value.words
+        : Array.isArray(value.recovery_codes) ? value.recovery_codes
+          : []).map((v) => String(v));
+  const text = firstDefined(value.text, value.recovery_kit, value.kit_text,
+    codes.length ? codes.join('\n') : undefined) || '';
+  return {
+    id: value.id || value.kit_id || value.recovery_kit_id || 'kit',
+    codes,
+    text: String(text),
+    created: value.created || value.created_at || null,
+  };
+}
+
+export function recoveryKitText(kit) {
+  if (!kit) return '';
+  if (kit.codes && kit.codes.length) return kit.codes.join('\n');
+  return kit.text || '';
+}
+
+export function normalizeProtection(payload) {
+  const body = asObject(payload);
+  const nested = asObject(body.config);
+  const config = Object.keys(nested).length ? nested : body;
+  const target = typeof config.target === 'string'
+    ? { kind: config.target }
+    : asObject(firstDefined(config.target, body.target));
+  const schedule = asObject(firstDefined(config.schedule, body.schedule));
+  const retention = asObject(firstDefined(config.retention, body.retention));
+  const rawOffsite = firstDefined(config.offsite, body.offsite);
+  const offsite = typeof rawOffsite === 'boolean' ? { configured: rawOffsite } : asObject(rawOffsite);
+  const status = asObject(body.status);
+  const rawSnapshots = Array.isArray(body.snapshots) ? body.snapshots
+    : Array.isArray(body.restore_points) ? body.restore_points
+      : Array.isArray(status.snapshots) ? status.snapshots : [];
+  const snapshots = rawSnapshots.map((s) => {
+    const row = asObject(s);
+    const summary = asObject(row.summary);
+    return {
+      id: row.id || row.short_id || row.snapshot || '',
+      time: row.time || row.timestamp || row.created || null,
+      size: firstDefined(row.size, row.bytes, summary.total_bytes_processed, null),
+      hostname: row.hostname || row.host || '',
+      paths: Array.isArray(row.paths) ? row.paths : [],
+      tags: Array.isArray(row.tags) ? row.tags : [],
+    };
+  });
+  const lastSuccess = firstDefined(status.last_success, status.lastSuccess,
+    status.last_backup, body.last_success, body.last_backup, null);
+  const lastFailure = firstDefined(status.last_failure, status.lastFailure,
+    body.last_failure, null);
+  const duration = firstDefined(status.duration_seconds, status.duration,
+    stemNumber(status.duration_ms) ? Number(status.duration_ms) / 1000 : null);
+  const offsiteConfigured = typeof rawOffsite === 'boolean' ? rawOffsite
+    : offsite.configured === true || status.offsite === true;
+  return {
+    raw: body,
+    config: { target, schedule, retention, offsite },
+    target,
+    schedule,
+    retention,
+    offsite,
+    offsiteConfigured,
+    status: {
+      passwordSet: firstDefined(status.password_set, status.passwordSet, null),
+      repoPresent: firstDefined(status.repo_present, status.repoPresent, null),
+      lastSuccess,
+      lastFailure,
+      lastSnapshot: firstDefined(status.last_snapshot, status.lastSnapshot, null),
+      size: firstDefined(status.size, status.last_size, status.bytes, body.size, null),
+      durationSeconds: duration,
+      offsite: offsiteConfigured,
+      snapshots: firstDefined(status.snapshots, snapshots.length),
+      message: status.message || '',
+      recoveryKitAcknowledged: status.recovery_kit_acknowledged === true
+        || status.recovery_kit_stored === true,
+    },
+    snapshots,
+    warning: firstDefined(body.warning, status.warning, '') || '',
+    recoveryKit: normalizeRecoveryKit(firstDefined(body.recovery_kit, body.recoveryKit,
+      status.recovery_kit, null)),
+  };
+}
+
+function stemNumber(v) {
+  return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+}
+
+export function jobIdFrom(payload) {
+  const body = asObject(payload);
+  return body.job_id || body.jobId || body.id || null;
+}
+
+export function jobTerminal(state) {
+  return ['succeeded', 'success', 'complete', 'completed', 'done',
+    'failed', 'error', 'canceled', 'cancelled'].includes(String(state || '').toLowerCase());
+}
+
+export function jobSucceeded(state) {
+  return ['succeeded', 'success', 'complete', 'completed', 'done']
+    .includes(String(state || '').toLowerCase());
+}
+
+export function protectionKind(kind) {
+  const k = String(kind || 'local').toLowerCase();
+  return k === 'usb' ? 'USB' : k === 'smb' ? 'SMB' : k === 's3' ? 'S3' : 'Local';
+}
+
+export function scheduleSummary(schedule) {
+  const s = asObject(schedule);
+  if (s.enabled === false) return 'manual';
+  const mode = String(s.mode || s.frequency || s.kind || '').toLowerCase();
+  if (mode === 'hourly') return `hourly${s.at ? ` at :${String(s.at).split(':')[1] || '00'}` : ''}`;
+  if (mode === 'weekly') return `weekly${s.day ? ` on ${s.day}` : ''}${s.at ? ` at ${s.at}` : ''}`;
+  if (mode === 'monthly') return `monthly${s.at ? ` at ${s.at}` : ''}`;
+  if (s.at) return `daily at ${s.at}`;
+  if (s.interval_hours) return `every ${s.interval_hours}h`;
+  return 'daily';
+}
+
+export function rpoInfo(protection, now = Date.now()) {
+  const p = protection && protection.status ? protection : normalizeProtection(protection);
+  const schedule = asObject(p.schedule);
+  const status = asObject(p.status);
+  let target = firstDefined(status.rpo_seconds, schedule.rpo_seconds,
+    schedule.interval_seconds, null);
+  if (target === null || target === undefined) {
+    target = null;
+    if (stemNumber(schedule.interval_hours)) {
+      target = Number(schedule.interval_hours) * 3600;
+    }
+  }
+  if (target === null) {
+    const mode = String(schedule.mode || schedule.frequency || '').toLowerCase();
+    if (mode === 'hourly') target = 3600;
+    else if (mode === 'weekly') target = 604800;
+    else if (mode === 'monthly') target = 2592000;
+    else if (schedule.at && schedule.enabled !== false) target = 86400;
+  }
+  if (target === null || target === undefined) {
+    return { state: 'unknown', targetSeconds: null, ageSeconds: null, label: 'RPO not reported',
+      detail: 'The control plane does not expose an RPO target for this schedule.' };
+  }
+  const last = p.status && p.status.lastSuccess;
+  if (!last) {
+    return { state: 'warn', targetSeconds: Number(target), ageSeconds: null,
+      label: 'No successful backup', detail: `Target ${fmtDuration(target)}; no successful snapshot is recorded.` };
+  }
+  const t = new Date(last).getTime();
+  if (Number.isNaN(t)) {
+    return { state: 'unknown', targetSeconds: Number(target), ageSeconds: null,
+      label: 'RPO unknown', detail: 'The last-backup timestamp could not be parsed.' };
+  }
+  const age = Math.max(0, Math.round((now - t) / 1000));
+  const breach = age > Number(target);
+  return {
+    state: breach ? 'warn' : 'yes',
+    targetSeconds: Number(target),
+    ageSeconds: age,
+    label: breach ? 'RPO at risk' : 'Within RPO',
+    detail: `Target ${fmtDuration(target)}; last success ${fmtDuration(age)} ago (${fmtDate(last)}).`,
+  };
+}

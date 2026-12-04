@@ -34,6 +34,7 @@ const SUBNAV = [
   ['identity', 'Identity'],
   ['data', 'Data & retention'],
   ['sensors', 'Sensors'],
+  ['protection', 'Protection'],
   ['system', 'System'],
   ['danger', 'Danger zone'],
 ];
@@ -100,7 +101,7 @@ export function controlPlaneBanner(state) {
   return '';
 }
 
-function subnav(active) {
+export function settingsSubnav(active) {
   return `<nav class="settings-subnav" aria-label="Settings sections">${SUBNAV.map(([id, label]) =>
     `<a class="subnav-item${active === id ? ' on' : ''}" href="#/settings/${id}"${active === id ? ' aria-current="page"' : ''}>${C.esc(label)}</a>`).join('')}</nav>`;
 }
@@ -115,7 +116,7 @@ function refreshAction() {
 
 function blockedPage(state, meta) {
   return `${pageHead(meta.title, meta.sub, refreshAction())}
-    ${subnav(state.settingsSub)}
+    ${settingsSubnav(state.settingsSub)}
     ${controlPlaneBanner(state)}
     ${!state.siemAvailable ? C.emptyState('Settings are unavailable in standalone Web',
       'Supply Chain findings, reports, and uploaded report rendering do not require Ocelli. ' +
@@ -143,6 +144,7 @@ const LANDING_CARDS = [
   ['identity', 'Identity & Access', 'Administrators, roles, MFA, and federated sign-in.', 'identity'],
   ['data', 'Data & Retention', 'Event retention, storage backend, and the backup window.', 'storage'],
   ['sensors', 'Sensors & Integrations', 'Collector liveness, ingest, GeoIP, and identity providers.', 'geoip'],
+  ['protection', 'Protection', 'Encrypted backups, off-site copies, verification, and restore points.', 'backup'],
   ['system', 'System', 'Capabilities, version, TLS, retention, updates, and backup state.', 'system'],
   ['danger', 'Danger Zone', 'Destructive operations, gated by explicit confirmation.', 'danger'],
 ];
@@ -153,6 +155,7 @@ function cardState(state, key) {
   if (key === 'identity') return caps.identity.state;
   if (key === 'storage') return caps.storage.state;
   if (key === 'geoip') return caps.geoip;
+  if (key === 'backup') return caps.backup.state;
   if (key === 'system') return 'yes';
   if (key === 'danger') return 'unknown';
   return 'unknown';
@@ -243,7 +246,7 @@ function identityPage(state) {
       </div>`;
   }
   return `${pageHead(meta.title, meta.sub, refreshAction())}
-    ${subnav('identity')}
+    ${settingsSubnav('identity')}
     ${controlPlaneBanner(state)}
     ${body}`;
 }
@@ -275,7 +278,7 @@ function dataPage(state) {
   const total = Object.values(counts).reduce((a, b) => a + Number(b || 0), 0);
   const days = facts.days;
   return `${pageHead(meta.title, meta.sub, refreshAction())}
-    ${subnav('data')}
+    ${settingsSubnav('data')}
     ${controlPlaneBanner(state)}
     <div class="kpis">
       ${C.stat('Retention', days == null ? 'not reported' : `${days} days`, { accent: true })}
@@ -324,7 +327,7 @@ function sensorsPage(state) {
     return `<tr><td><span class="okdot${live ? '' : ' dimdot'}"></span>${C.esc(s.source)}</td><td class="dim">${C.esc(s.host)}</td><td>${C.esc(s.count || 0)}</td><td class="dim">${C.esc(s.last ? timeAgo(s.last) : 'never')}${s.stale ? ' · stale' : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="empty">No collector sources reported.</td></tr>';
   return `${pageHead(meta.title, meta.sub, refreshAction())}
-    ${subnav('sensors')}
+    ${settingsSubnav('sensors')}
     ${controlPlaneBanner(state)}
     <div class="grid">
       ${C.panel('Connections', `
@@ -380,7 +383,7 @@ function systemPage(state) {
   const update = capState(caps, 'update');
   const backupState = caps.backup.state;
   return `${pageHead(meta.title, meta.sub, refreshAction())}
-    ${subnav('system')}
+    ${settingsSubnav('system')}
     ${controlPlaneBanner(state)}
     <div class="kpis">
       ${C.stat('Version', version, { accent: true })}
@@ -424,7 +427,7 @@ function dangerPage(state) {
   const erase = capState(caps, 'danger.erase');
   const sessions = capState(caps, 'identity.sessions');
   return `${pageHead(meta.title, meta.sub, refreshAction())}
-    ${subnav('danger')}
+    ${settingsSubnav('danger')}
     ${controlPlaneBanner(state)}
     ${C.callout('warn', 'These controls change or remove data',
       'Nothing on this page runs from a shell command. Every available operation requires a typed confirmation and administrator re-authentication. Operations the control plane does not advertise are shown disabled and are never attempted.')}

@@ -8,6 +8,7 @@ import { renderCases } from './views/cases.js';
 import { renderHunting } from './views/hunting.js';
 import { renderMitre } from './views/mitre.js';
 import { renderSettings, loadSettings, wireSettings } from './views/settings.js';
+import { renderProtection, loadProtection, wireProtection, stopProtectionPolling } from './views/protection.js';
 import { renderAlerts } from './views/alerts.js';
 import { renderEvents } from './views/events.js';
 import { renderReports } from './views/reports.js';
@@ -61,7 +62,11 @@ async function load() {
     await loadSettings();
     return;
   }
-  if (s().view === 'settings') { await loadSettings(); return; }
+  if (s().view === 'settings') {
+    await loadSettings();
+    if (s().settingsSub === 'protection') await loadProtection();
+    return;
+  }
   if (s().view === 'events') { await loadEvents(); return; }
   if (s().view === 'alerts') { await loadAlerts(); return; }
   if (s().view === 'network') { await loadNetwork(); return; }
@@ -259,7 +264,7 @@ function applyHash() {
     : sec === 'reports' ? 'reports'
     : sec === 'sc-overview' ? 'sc-overview'
     : (sec === 'findings' ? 'sc' : 'siem');
-  const settingsSub = sec === 'settings' && ['identity', 'data', 'sensors', 'system', 'danger'].includes(sub) ? sub : '';
+  const settingsSub = sec === 'settings' && ['identity', 'data', 'sensors', 'protection', 'system', 'danger'].includes(sub) ? sub : '';
   const patch = {
     sec, view: v, settingsSub,
     q: params.get('q') || '', range: params.get('range') || 'all',
@@ -376,7 +381,7 @@ function render() {
     : s().view === 'cases' ? renderCases(s())
     : s().view === 'hunting' ? renderHunting(s())
     : s().view === 'mitre' ? renderMitre(s())
-    : s().view === 'settings' ? renderSettings(s())
+    : s().view === 'settings' ? (s().settingsSub === 'protection' ? renderProtection(s()) : renderSettings(s()))
     : s().view === 'alerts' ? renderAlerts(s())
     : s().view === 'events' ? renderEvents(s())
     : s().view === 'network' ? renderNetwork(s())
@@ -386,7 +391,11 @@ function render() {
     : (s().view === 'siem' ? renderSiem(s(), s().data, s().geo) : renderSupply(s()));
   applyMap(); wireMap(); syncHash();
   if (s().view === 'hunting') wireHunting();
-  if (s().view === 'settings') wireSettings();
+  if (s().view === 'settings') {
+    if (s().settingsSub === 'protection') wireProtection();
+    else wireSettings();
+  }
+  if (!(s().view === 'settings' && s().settingsSub === 'protection')) stopProtectionPolling();
 }
 
 function applyMap() {

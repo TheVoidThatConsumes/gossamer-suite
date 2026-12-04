@@ -32,6 +32,7 @@ def test_expected_control_surface_files_exist():
     for rel in [
         "static/lib/format.js",
         "static/views/settings.js",
+        "static/views/protection.js",
         "static/views/status.js",
     ]:
         assert (ASSETS / rel).is_file(), rel
@@ -61,6 +62,25 @@ def test_capability_fallback_copy_is_explicit():
     assert "Ocelli control plane not available" in settings
     assert "/api/v1/system/capabilities" in api
     assert "identitySaveUser" in api
+
+
+def test_protection_contract_paths_and_states():
+    api = (STATIC / "api.js").read_text()
+    protection = (STATIC / "views" / "protection.js").read_text()
+    for path in [
+        "/api/v1/admin/protection",
+        "/api/v1/admin/protection/test",
+        "/api/v1/admin/protection/backup",
+        "/api/v1/admin/protection/verify",
+        "/api/v1/admin/protection/restore",
+        "/api/v1/admin/jobs/",
+    ]:
+        assert path in api, path
+    assert "RESTORE" in protection
+    assert "Job progress unavailable" in protection
+    assert "off-site: absent" in protection
+    assert "recovery" in protection.lower()
+    assert "RPO" in protection
 
 
 def test_dashboard_has_live_region_and_dialog_root():
