@@ -65,6 +65,44 @@ An array response, or `{ "data": [...] }`, is also accepted.
   change. The browser is not a security boundary.
 - A 404 renders “Identity API not available”; no account is shown as changed.
 
+### Delete and MFA operations
+
+Web sends the administrator re-authentication proof in the JSON body:
+
+| Operation | Request | Body |
+|---|---|---|
+| Delete user | `DELETE /api/v1/admin/identity/users/{username}` | `{"reauth": {"password": "...", "otp": "..."}}` |
+| Enrol TOTP | `POST /api/v1/admin/identity/users/{username}/mfa/enable` | same |
+| Disable TOTP | `POST /api/v1/admin/identity/users/{username}/mfa/disable` | same |
+| Rotate recovery codes | `POST /api/v1/admin/identity/users/{username}/mfa/recovery` | same |
+
+Every action requires a typed, case-sensitive confirmation phrase in Web
+(`DELETE <user>`, `ENABLE MFA <user>`, `DISABLE MFA <user>`, `RESET MFA <user>`)
+plus the re-authentication fields. The server is still authoritative and must
+verify the re-auth itself. A 401/403 is displayed inline as a step-up or
+administrator failure; a 404/501 is displayed as an unavailable endpoint. Web
+never reports success for a failed response.
+
+The MFA enable and recovery-rotation responses are normalised from any of these
+shapes:
+
+```json
+{ "secret": "BASE32", "provisioning_uri": "otpauth://totp/...",
+  "recovery_codes": ["AAAA-BBBB", "CCCC-DDDD"] }
+```
+
+```json
+{ "mfa": { "shared_secret": "BASE32", "otpauth_url": "otpauth://totp/...",
+           "backup_codes": ["..."] } }
+```
+
+Web renders the secret, provisioning URI, and recovery codes exactly once. When
+the dialog closes or is acknowledged, that material is removed from the DOM; it
+is never put in the Web store, local storage, a URL, or a toast. If the server
+returns success with no one-time material, Web says so instead of fabricating a
+secret. A missing provisioning URI is derived locally from the secret for
+display only and labelled as derived.
+
 ## Protection
 
 `GET /api/v1/admin/protection` accepts either the flat contract or Ocelli's
@@ -100,7 +138,64 @@ is shown to the operator; no local “saved” state is set on failure.
 
 `POST /api/v1/admin/protection/test` — `{target, schedule, retention, offsite}`.
 Returns `{ok, message, latency_ms}` or `{job_id}`. If absent (404), Web says so
-and does not fake a test result.
+and does not fake a test result. A test request never contains a password or
+secret key; it uses credentials already held by the control plane.
+
+### SMB / S3 target contract
+
+The non-secret target config accepted by `PUT /api/v1/admin/protection` is:
+
+```json
+{
+  "target": {
+    "kind": "s3",
+    "endpoint": "s3.example.invalid",
+    "bucket": "ocelli-backups",
+    "region": "us-east-1",
+    "prefix": "ocelli/",
+    "access_key_id": "not-a-secret",
+    "version": "v4",
+    "tls": true,
+    "object_lock": false
+  }
+}
+```
+
+SMB uses `host`, `share`, `path`, `username`, `domain`, `version` (`auto`,
+`3.1.1`, `3.0`, `2.1`) and `tls`. S3 uses the fields above. `access_key_id` is
+not a secret and may be read back. The secret access key and SMB password are
+write-only and never appear in this payload.
+
+Web displays transport and protocol indicators only from what the control plane
+reports (`tls`/`encrypted`, `version`/`smb_version`/`signature_version`,
+`object_lock`). “Not reported” is shown as unknown, never as protected. An
+unknown SMB 2.x or S3 v2 indicator is shown as a warning.
+
+### Write-only credentials
+
+`POST /api/v1/admin/protection/credentials`
+
+```json
+{
+  "kind": "s3",
+  "credentials": { "secret_key": "write-only-secret" },
+  "reauth": { "password": "current-admin-password", "otp": "123456" }
+}
+```
+
+- For SMB, `kind` is `smb` and `credentials` is `{"password": "..."}`. For S3,
+  `kind` is `s3` and `credentials` is `{"secret_key": "..."}`. The access key ID
+  belongs to the non-secret config above.
+- Web sends credentials only through this endpoint, only when the operator
+  submits the credentials form, and only with a fresh re-authentication proof.
+  The values are never prefilled, echoed in a response, placed in a URL, sent to
+  the test endpoint, or written to local storage.
+- On success Web clears the secret and re-auth fields from the page. A blank
+  secret is never sent and never erases a stored credential.
+- A 404/501 renders an explicit degraded state and leaves the local-only warning
+  in force. A 401/403 is shown as a step-up or administrator failure.
+- If the endpoint is absent, the page does not fake a stored credential or a
+  green off-site state.
 
 `POST /api/v1/admin/protection/backup` and `.../verify` — return `{job_id}` or
 Ocelli's current `{id, state, progress, message}` job record.
@@ -126,8 +221,10 @@ same object only once. Web never invents kit material. A 404 is rendered as
 “Recovery kit endpoint is not available in this control plane.”
 
 **Off-site.** `offsite: false` is rendered amber as “absent”. A local target is
-never displayed as off-site. The control plane remains authoritative; saving
-an intent checkbox does not change the reported state.
+never displayed as off-site. The control plane remains authoritative; Web sends
+only an `intended` flag and target kind, never a client-asserted `configured`
+value, so saving intent cannot turn the off-site indicator green. Only a
+server-reported configured target does that.
 
 ## Setup
 
@@ -151,15 +248,55 @@ an intent checkbox does not change the reported state.
 
 This is the current in-tree bootstrap contract. It returns the new setup state;
 409 means setup is already complete. Web does not send network, TLS, retention,
-or protection fields to this endpoint. Network/TLS and data/protection remain
-review stages with safe defaults and links to Settings; Web does not pretend to
-apply them.
+or protection fields to this endpoint. The administrator bootstrap call is
+unchanged.
 
-The wizard persists only `{step, admin_username, skipped}` in local storage. It
-never persists a password. It resumes from the first incomplete server step or
-the local draft, whichever is further along, and every optional step can be
-skipped. A missing setup endpoint leaves Supply Chain available and does not
-create an administrator.
+### Optional setup draft
+
+`GET /api/v1/system/setup/draft` and `PUT /api/v1/system/setup/draft` are
+optional. Web accepts a flat draft or a `{ "draft": { ... } }` envelope and uses
+this shape:
+
+```json
+{
+  "tls": {
+    "enabled": true,
+    "mode": "existing",
+    "hostname": "ocelli.example.invalid",
+    "listen_host": "127.0.0.1",
+    "port": 443,
+    "cert_path": "/etc/ocelli/tls/server.crt"
+  },
+  "data": {
+    "retention_days": 30,
+    "storage_backend": "sqlite"
+  },
+  "protection": {
+    "enabled": false,
+    "offsite_kind": "none",
+    "offsite_endpoint": "",
+    "offsite_bucket": "",
+    "offsite_region": "",
+    "offsite_path": ""
+  }
+}
+```
+
+- PUT sends non-secret fields only. Web recursively strips password, secret,
+  token, credential, API-key, private-key, and PEM-private-key material before
+  sending. No password, private key, or credential is ever put in the draft.
+- The Network & TLS and Data & protection stages are editable drafts when the
+  endpoint is available. The UI says **“draft saved, not applied”** and never
+  implies that a listener was bound, a certificate loaded, retention changed, or
+  a protection target configured.
+- A 404/501 on the draft endpoint leaves both stages review-only with an explicit
+  unavailable callout. The rest of setup (including administrator bootstrap)
+  still works. A 401/403 is shown as a step-up/administrator failure.
+- Skipping an optional stage writes only the existing local `{step,
+  admin_username, skipped}` resume marker. It never writes a server draft and
+  never reports the stage as complete.
+- The setup wizard persists only `{step, admin_username, skipped}` in local
+  storage. It never persists a password or a setup draft secret.
 
 ## What the Ocelli integration must add/serve
 
@@ -168,13 +305,19 @@ create an administrator.
    require the Web modules or fonts.
 2. Route `PUT /api/v1/admin/protection` (the in-tree server currently only wires
    the POST handler for the same path).
-3. Add `POST /api/v1/admin/protection/test` and
+3. Add `POST /api/v1/admin/protection/test`,
+   `POST /api/v1/admin/protection/credentials`, and
    `POST /api/v1/admin/protection/recovery-kit` implementations, or keep
    returning 404 so Web shows the explicit unavailable state.
-4. Add `GET/PUT /api/v1/admin/identity/users` with server-side `reauth`
+4. Add `GET/PUT /api/v1/admin/identity/users`,
+   `DELETE /api/v1/admin/identity/users/{username}`, and the three
+   `/mfa/{enable,disable,recovery}` endpoints with server-side `reauth`
    validation.
 5. Have the restore handler verify `reauth` in addition to the exact `RESTORE`
    confirmation phrase.
-6. Keep `/api/v1/system/capabilities`, `/api/v1/system/setup`, `/health`, and
+6. Add `GET/PUT /api/v1/system/setup/draft` with non-secret draft validation and
+   an explicit "not applied" lifecycle, or keep returning 404 so the setup wizard
+   stays review-only.
+7. Keep `/api/v1/system/capabilities`, `/api/v1/system/setup`, `/health`, and
    `/tabs` reachable without the full Web dashboard for headless/standalone
    operation.

@@ -32,11 +32,20 @@ optimistic empty success.
 
 - `#/setup` — resumable five-stage bootstrap wizard (system check, admin
   identity, network/TLS, data/protection, review). Network/TLS and
-  data/protection are optional review stages; the current Ocelli setup API only
-  writes the bootstrap administrator.
-- `#/settings/protection` — target configuration, test/backup/verify jobs,
-  staged restore with typed confirmation and re-auth fields, restore points,
-  off-site/RPO status, and one-time recovery-kit handling.
+  data/protection are optional editable drafts when `GET/PUT
+  /api/v1/system/setup/draft` is available; every save says **draft saved, not
+  applied**. The bootstrap administrator still comes from the unchanged
+  `POST /api/v1/system/setup`, and a missing draft endpoint leaves both stages
+  review-only.
+- `#/settings/identity` — accounts, role/status changes, delete, TOTP
+  enable/disable, and one-time recovery-code rotation. Destructive and MFA
+  actions require a typed phrase plus administrator re-authentication; one-time
+  secrets are removed from the DOM after acknowledgement.
+- `#/settings/protection` — target configuration, write-only SMB/S3
+  credentials, test/backup/verify jobs, staged restore with typed confirmation
+  and re-auth fields, restore points, off-site/RPO status, and one-time
+  recovery-kit handling. Off-site stays amber until the control plane reports a
+  configured target.
 - `#/headless` and `headless.html` — minimal status/setup fallback that does not
   load the Web dashboard. `headless.html` is self-contained (inline CSS, no
   external assets, no admin calls) and can be served by Ocelli when Web is not
