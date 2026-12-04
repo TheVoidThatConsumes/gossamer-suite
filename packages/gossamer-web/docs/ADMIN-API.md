@@ -298,6 +298,23 @@ this shape:
 - The setup wizard persists only `{step, admin_username, skipped}` in local
   storage. It never persists a password or a setup draft secret.
 
+## Live cutover (maintenance only)
+
+- `GET /api/v1/admin/protection/live-restore` returns the durable cutover
+  result, maintenance flag, helper availability, and verification summary.
+- `POST /api/v1/admin/protection/live-restore/preflight` with `{snapshot}` runs
+  read-only checks and returns `{ok, checks}`.
+- `POST /api/v1/admin/protection/live-restore` with
+  `{snapshot, confirm: "LIVE-RESTORE", reauth}` starts the allowlisted helper.
+  A session created in the last five minutes or local password/OTP step-up is
+  required. The response is `202`; the service may stop and restart during the
+  cutover, so the page reloads the durable result afterward.
+- The helper takes a safety dump, restores into a side database, verifies row
+  security/grants, renames databases, and rolls back on failure. The previous
+  database is retained as `ocelli_pre_live_<stamp>`.
+- `GET /api/v1/system/maintenance` and the headless
+  `ocelli maintenance on|off|status` command expose the durable flag.
+
 ## Ocelli integration status
 
 The current Ocelli build implements the contracts above: `PUT`/`POST`
