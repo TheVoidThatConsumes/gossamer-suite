@@ -1,111 +1,211 @@
-// views/network.js — topology-first network operations
+// views/network.js — observed flow topology and network operations
 import * as C from '../components.js';
 
 const B = (a) => (a && a.buckets) || [];
 const V = (a) => (a && a.value) || 0;
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|fe80|fc|fd)/i;
+const NON_UNICAST = /^(224\.|239\.|255\.|0\.0\.0\.0$|ff0[0-9]:|01:00:5e|33:33)/i;
 const internal = (value) => PRIVATE.test(String(value || ''));
 const clip = (v, n) => {
   const s = String(v ?? '');
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
 
-const KIND_LABEL = {
-  endpoint: 'Endpoint',
-  service: 'Service',
-  cloud: 'Internet / cloud',
-  alert: 'Alert source',
-  center: 'Monitored network',
+const SERVICE_PORTS = {
+  22: 'SSH', 25: 'SMTP', 53: 'DNS', 67: 'DHCP', 68: 'DHCP', 80: 'HTTP',
+  123: 'NTP', 389: 'LDAP', 443: 'TLS', 445: 'SMB', 587: 'SMTP', 636: 'LDAPS',
+  993: 'IMAPS', 995: 'POP3S', 3306: 'MySQL', 3389: 'RDP', 5353: 'mDNS',
+  5432: 'Postgres', 6379: 'Redis', 8080: 'HTTP', 8443: 'TLS',
 };
 
-function nodeAttrs(n) {
-  return `data-net-node="1" data-net-kind="${C.esc(n.kind)}" data-net-value="${C.esc(n.value)}" data-net-label="${C.esc(n.label)}" data-net-count="${C.esc(n.count)}" data-net-sub="${C.esc(n.sub)}" tabindex="0" role="button" aria-label="${C.esc(n.label)}, ${C.esc(n.count)} events"`;
+const ICONS = {
+  source: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/>',
+  dest: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 2.6 4 6.1 4 9s-1.2 6.4-4 9c-2.8-2.6-4-6.1-4-9s1.2-6.4 4-9Z"/>',
+  attack: '<path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17.5" r=".8" fill="currentColor" stroke="none"/>',
+};
+
+function iconSvg(kind) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICONS[kind] || ICONS.source}</svg>`;
 }
 
-function nodeSvg(n, x, y, w = 160, h = 48, center = false) {
-  const dark = center;
-  const label = clip(n.label, 23);
-  const sub = clip(n.sub, 31);
-  return `<g class="net-node ${n.kind}${dark ? ' center' : ''}" ${nodeAttrs(n)}>
-    <rect class="net-node-box" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>
-    <circle class="net-node-dot" cx="${x + 15}" cy="${y + h / 2}" r="4"/>
-    <text class="net-node-label" x="${x + 27}" y="${y + 20}">${C.esc(label)}</text>
-    <text class="net-node-sub" x="${x + 27}" y="${y + 35}">${C.esc(sub)}</text>
-    <text class="net-node-count" x="${x + w - 12}" y="${y + 20}" text-anchor="end">${C.esc(n.count)}</text>
-  </g>`;
+function serviceName(port, fallback = '') {
+  return SERVICE_PORTS[Number(port)] || fallback || 'flow';
 }
 
-function edgePath(x1, y1, x2, y2) {
-  const mid = (x1 + x2) / 2;
-  return `M${x1.toFixed(1)} ${y1.toFixed(1)} C${mid.toFixed(1)} ${y1.toFixed(1)}, ${mid.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-}
+function canonical(ev) {
+  const d = ev.data || {};
+  let src = d.src_ip || '';
+  let dst = d.dest_ip || '';
+  const type = String(ev.event_type || d.event_type || 'flow').toLowerCase();
+  let port = d.dest_port;
+  let proto = d.proto || '';
+  let app = d.app_proto || '';
+  let detail = '';
+  let attack = false;
 
-function topology(model) {
-  const W = 920, H = 560;
-  const cy = 280;
-  const leftX = 35, rightX = W - 195;
-  const centerX = W / 2 - 105;
-  const n = Math.max(1, model.endpoints.length);
-  const ys = model.endpoints.map((_, i) => n === 1 ? cy : 120 + i * (280 / (n - 1)));
-  const sn = Math.max(1, model.services.length);
-  const sys = model.services.map((_, i) => sn === 1 ? cy : 120 + i * (280 / (sn - 1)));
-  const max = Math.max(1, ...model.endpoints.map((e) => e.count), ...model.services.map((s) => s.count));
-
-  let edges = '';
-  let nodes = '';
-  model.endpoints.forEach((e, i) => {
-    const y = ys[i] + 24;
-    const w = 1.1 + (e.count / max) * 2.1;
-    const attack = model.attack && model.attack.src === e.value;
-    edges += `<path class="net-edge${attack ? ' attack' : ''}" d="${edgePath(leftX + 160, y, centerX, cy)}" stroke-width="${w.toFixed(1)}" marker-end="url(#netArrow${attack ? 'Attack' : ''})"><title>${C.esc(e.label)} to monitored network: ${e.count} events</title></path>`;
-    edges += `<text class="net-edge-label" x="${leftX + 205}" y="${y - 6}">${e.count}</text>`;
-    nodes += nodeSvg(e, leftX, ys[i]);
-  });
-  model.services.forEach((s, i) => {
-    const y = sys[i] + 24;
-    const w = 1.1 + (s.count / max) * 2.1;
-    const attack = model.attack && model.attack.dst === s.value;
-    edges += `<path class="net-edge${attack ? ' attack' : ''}" d="${edgePath(centerX + 210, cy, rightX, y)}" stroke-width="${w.toFixed(1)}" marker-end="url(#netArrow${attack ? 'Attack' : ''})"><title>Monitored network to ${C.esc(s.label)}: ${s.count} events</title></path>`;
-    edges += `<text class="net-edge-label" x="${rightX - 45}" y="${y - 6}">${s.count}</text>`;
-    nodes += nodeSvg(s, rightX, sys[i]);
-  });
-
-  // Cloud/intake and alert egress
-  if (model.cloud.count > 0) {
-    edges += `<path class="net-edge" d="M${W / 2} 88 C${W / 2} 140, ${W / 2} 200, ${W / 2} 248" stroke-width="${(1.1 + (model.cloud.count / max) * 1.8).toFixed(1)}" marker-end="url(#netArrow)"><title>${C.esc(model.cloud.label)}: ${model.cloud.count} events</title></path>`;
-    nodes += nodeSvg(model.cloud, W / 2 - 90, 40, 180, 48);
-  }
-  if (model.alerts.count > 0) {
-    edges += `<path class="net-edge attack" d="M${W / 2} 486 C${W / 2} 430, ${W / 2} 370, ${W / 2} 312" stroke-width="2" marker-end="url(#netArrowAttack)"><title>${C.esc(model.alerts.label)}: ${model.alerts.count} alerts</title></path>`;
-    nodes += nodeSvg(model.alerts, W / 2 - 100, 486, 200, 48);
-  }
-  nodes += nodeSvg(model.center, centerX, cy - 32, 210, 64, true);
-
-  if (model.attack && model.attack.src && model.attack.dst) {
-    const ei = model.endpoints.findIndex((e) => e.value === model.attack.src);
-    const si = model.services.findIndex((s) => s.value === model.attack.dst);
-    if (ei >= 0 && si >= 0) {
-      const ey = ys[ei] + 24, sy = sys[si] + 24;
-      edges += `<path class="net-edge attack-path" d="${edgePath(leftX + 160, ey, rightX, sy)}" stroke-width="2" stroke-dasharray="6 5"><title>${C.esc(model.attack.signature)}</title></path>`;
-      edges += `<text class="net-attack-label" x="${W / 2}" y="${Math.min(ey, sy) - 14}" text-anchor="middle">observed attack path</text>`;
+  if (type === 'dns' || (d.dns && typeof d.dns === 'object')) {
+    const dns = d.dns || {};
+    // DNS responses are observed server -> client. Normalize the flow back to
+    // the query direction so every arrow means "who asked for this".
+    if (dns.qr === true || String(dns.flags || '').startsWith('8')) {
+      const t = src; src = dst; dst = t;
     }
+    port = 53;
+    proto = proto || 'UDP';
+    app = 'dns';
+    const q = dns.query || (Array.isArray(dns.queries) && dns.queries[0] && dns.queries[0].rrname) || '';
+    detail = String(q || '');
+  } else if (type === 'tls') {
+    app = 'tls';
+    detail = String((d.tls && d.tls.sni) || '');
+  } else if (type === 'http') {
+    app = 'http';
+    detail = String((d.http && (d.http.hostname || d.http.host)) || '');
+  } else if (type === 'ssh') {
+    app = 'ssh';
+  } else if (d.alert) {
+    attack = true;
   }
 
-  return `<svg class="net-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Network topology: connected endpoints, monitored network, services, and alert path">
-    <defs>
-      <marker id="netArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--border-strong)"/></marker>
-      <marker id="netArrowAttack" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--danger)"/></marker>
-    </defs>
-    <g class="net-grid" aria-hidden="true">${Array.from({ length: 15 }, (_, i) => `<line x1="0" y1="${i * 40}" x2="${W}" y2="${i * 40}"/><line x1="${i * 66}" y1="0" x2="${i * 66}" y2="${H}"/>`).join('')}</g>
-    <g class="net-edges">${edges}</g>
-    <g class="net-nodes">${nodes}</g>
-  </svg>`;
+  return {
+    src, dst, port, proto, app: String(app || type), type,
+    detail, attack, ts: ev.timestamp,
+  };
+}
+
+function buildFlowModel(hits, alertHits) {
+  const pairs = new Map();
+  const sources = new Map();
+  const dests = new Map();
+  const attackPairs = new Set();
+
+  (alertHits || []).forEach((ev) => {
+    const f = canonical(ev);
+    if (f.src && f.dst) {
+      attackPairs.add(`${f.src}\u0000${f.dst}`);
+      attackPairs.add(`${f.dst}\u0000${f.src}`);
+    }
+  });
+
+  hits.forEach((ev) => {
+    const f = canonical(ev);
+    if (!f.src || !f.dst || f.src === f.dst) return;
+    if (NON_UNICAST.test(f.src) || NON_UNICAST.test(f.dst)) return;
+    const s = sources.get(f.src) || { key: f.src, count: 0 };
+    s.count += 1;
+    sources.set(f.src, s);
+    const d = dests.get(f.dst) || { key: f.dst, count: 0, ports: new Map(), apps: new Map(), details: new Map() };
+    d.count += 1;
+    d.ports.set(f.port, (d.ports.get(f.port) || 0) + 1);
+    d.apps.set(f.app, (d.apps.get(f.app) || 0) + 1);
+    if (f.detail) d.details.set(f.detail, (d.details.get(f.detail) || 0) + 1);
+    dests.set(f.dst, d);
+
+    const key = `${f.src}\u0000${f.dst}`;
+    const p = pairs.get(key) || {
+      src: f.src, dst: f.dst, count: 0, ports: new Map(), apps: new Map(), details: new Map(),
+      attack: attackPairs.has(key), last: f.ts || '',
+    };
+    p.count += 1;
+    if (f.ts && String(f.ts) > String(p.last)) p.last = f.ts;
+    p.ports.set(f.port, (p.ports.get(f.port) || 0) + 1);
+    p.apps.set(f.app, (p.apps.get(f.app) || 0) + 1);
+    if (f.detail) p.details.set(f.detail, (p.details.get(f.detail) || 0) + 1);
+    pairs.set(key, p);
+  });
+
+  const top = (map, n) => [...map.values()].sort((a, b) => b.count - a.count).slice(0, n);
+  const allPairs = [...pairs.values()].sort((a, b) => b.count - a.count);
+  const topPairs = allPairs.slice(0, 10);
+  const srcTop = top(sources, 6);
+  const dstTop = top(dests, 8);
+  const srcKeys = new Set(srcTop.map((x) => x.key));
+  const dstKeys = new Set(dstTop.map((x) => x.key));
+  const shownPairs = topPairs.filter((p) => srcKeys.has(p.src) && dstKeys.has(p.dst));
+
+  return {
+    sources: srcTop,
+    dests: dstTop,
+    pairs: shownPairs,
+    tablePairs: allPairs.slice(0, 8),
+    allPairs,
+    omittedPairs: Math.max(0, allPairs.length - shownPairs.length),
+    totalPairs: allPairs.length,
+    sampled: hits.length,
+  };
+}
+
+function pairService(p) {
+  const port = [...p.ports.entries()].sort((a, b) => b[1] - a[1])[0];
+  const app = [...p.apps.entries()].sort((a, b) => b[1] - a[1])[0];
+  const detail = [...p.details.entries()].sort((a, b) => b[1] - a[1])[0];
+  const portNo = port ? port[0] : '';
+  const appName = app ? app[0] : '';
+  const label = serviceName(portNo, appName || 'flow');
+  return {
+    port: portNo,
+    app: appName,
+    label,
+    text: `${label}${portNo ? ` · ${portNo}` : ''}`,
+    detail: detail ? detail[0] : '',
+  };
+}
+
+function destSub(d) {
+  const app = [...d.apps.entries()].sort((a, b) => b[1] - a[1])[0];
+  const port = [...d.ports.entries()].sort((a, b) => b[1] - a[1])[0];
+  const label = serviceName(port && port[0], app && app[0]);
+  return `${internal(d.key) ? 'internal' : 'external'} · ${label}${port ? '/' + port[0] : ''}`;
+}
+
+function flowNode(n, side, attack) {
+  const kind = side === 'src' ? 'source' : 'dest';
+  const key = `${side === 'src' ? 's' : 'd'}:${n.key}`;
+  const display = {
+    label: n.key,
+    sub: side === 'src'
+      ? `${internal(n.key) ? 'internal' : 'external'} · source`
+      : destSub(n),
+  };
+  return `<button type="button" class="flow-node ${kind}${attack ? ' attack' : ''}"
+    data-flow-node data-flow-key="${C.esc(key)}"
+    data-net-node="1" data-net-kind="${side === 'src' ? 'endpoint' : 'service'}"
+    data-net-value="${C.esc(n.key)}" data-net-label="${C.esc(display.label)}"
+    data-net-count="${C.esc(n.count)}" data-net-sub="${C.esc(display.sub)}"
+    aria-label="${C.esc(display.label)}, ${C.esc(n.count)} events">
+    <span class="flow-node-art">${iconSvg(attack ? 'attack' : kind)}</span>
+    <span class="flow-node-copy"><b title="${C.esc(display.label)}">${C.esc(clip(display.label, 26))}</b><span>${C.esc(display.sub)}</span></span>
+    <span class="flow-node-count">${C.esc(n.count)}</span>
+  </button>`;
+}
+
+function pairRows(model, total) {
+  if (!model.pairs.length) return '<tr><td colspan="7" class="empty">No paired flows in the latest sample.</td></tr>';
+  return model.pairs.map((p) => {
+    const svc = pairService(p);
+    const share = total ? Math.round((p.count / total) * 100) : 0;
+    const attack = p.attack ? ' attack' : '';
+    return `<tr class="flow-row${attack}" data-flow-pair data-flow-src-key="s:${C.esc(p.src)}" data-flow-dst-key="d:${C.esc(p.dst)}"
+      data-flow-count="${p.count}" data-flow-attack="${p.attack ? '1' : '0'}" data-flow-app="${C.esc(svc.app)}"
+      data-pair-src="${C.esc(p.src)}" data-pair-dst="${C.esc(p.dst)}" data-pair-count="${p.count}"
+      data-pair-share="${share}" data-pair-service="${C.esc(svc.text)}"
+      data-pair-app="${C.esc(svc.app)}" data-pair-detail="${C.esc(svc.detail)}" data-pair-last="${C.esc(p.last || '')}"
+      title="${C.esc(p.src)} to ${C.esc(p.dst)} · ${C.esc(svc.text)}${svc.detail ? ' · ' + C.esc(svc.detail) : ''}">
+      <td class="flow-src-cell"><span class="flow-dot"></span><span class="cell-truncate">${C.esc(p.src)}</span></td>
+      <td class="flow-arrow-cell" aria-hidden="true">→</td>
+      <td class="flow-dst-cell"><span class="cell-truncate">${C.esc(p.dst)}</span></td>
+      <td><span class="flow-svc"><i class="flow-proto ${C.esc(/^(dns|tls|http|ssh)$/.test(svc.app) ? svc.app : 'flow')}"></i>${C.esc(svc.text)}</span>${svc.detail ? `<span class="flow-detail">${C.esc(clip(svc.detail, 30))}</span>` : ''}</td>
+      <td class="num">${C.esc(p.count)}</td>
+      <td class="num flow-share-cell"><span class="flow-share"><span class="flow-share-bar"><i style="width:${Math.max(1, share)}%"></i></span><b>${share}%</b></span></td>
+      <td class="flow-action-cell"><button type="button" class="flow-open" data-net-pair aria-label="Inspect flow from ${C.esc(p.src)} to ${C.esc(p.dst)}">Open</button></td>
+    </tr>`;
+  }).join('');
 }
 
 function liveSignals(alerts) {
   const hits = (alerts && alerts.hits) || [];
   if (!hits.length) return C.empty('No network alerts in this window.');
-  return hits.slice(0, 7).map((ev, i) => {
+  return hits.slice(0, 8).map((ev, i) => {
     const d = ev.data || {};
     const a = d.alert || {};
     const label = a.severity_label || 'INFO';
@@ -122,7 +222,7 @@ export function renderNetwork(state) {
   const pageHead = () => C.pagehead(
     'Monitor',
     'Network',
-    'Connected devices, services, and the paths between them. Click a node for details; hunt only when you choose to pivot.',
+    'Observed connections between devices and services. Direction is source to destination; DNS responses are normalized to the query direction.',
     '<a class="btn" href="#/events">Open event explorer</a><a class="btn" href="#/hunting?type=flow">Hunt flows</a>',
   );
   const res = state.network && state.network.data;
@@ -131,10 +231,20 @@ export function renderNetwork(state) {
       ? C.callout('bad', 'Network telemetry could not be loaded', C.esc(state.network.error))
       : C.loading('Loading network topology…'));
   }
+
   const agg = res.aggregations || {};
   const total = res.total || 0;
   const hits = res.hits || [];
-  const sampleTotal = hits.length;
+  const alerts = (state.network && state.network.alerts) || { hits: [], total: 0, aggregations: {} };
+  const alertTotal = alerts.total || 0;
+  const types = B(agg.types);
+  const model = buildFlowModel(hits, alerts.hits || []);
+  const sampled = model.sampled;
+  const srcCard = model.sources.length;
+  const hostCard = V(agg.host_card) || new Set(hits.map((ev) => ev.host).filter(Boolean)).size;
+  const destCard = model.dests.length;
+  const alertSev = (alerts.aggregations && alerts.aggregations.severity && alerts.aggregations.severity.buckets) || [];
+
   const sampleTop = (pick, size = 12) => {
     const counts = new Map();
     hits.forEach((ev) => {
@@ -146,69 +256,29 @@ export function renderNetwork(state) {
     return [...counts.entries()].map(([key, count]) => ({ key, count }))
       .sort((a, b) => b.count - a.count).slice(0, size);
   };
-  const types = B(agg.types);
-  const src = sampleTop((ev) => ev.data && ev.data.src_ip);
-  const dst = sampleTop((ev) => ev.data && ev.data.dest_ip);
-  const ports = sampleTop((ev) => ev.data && ev.data.dest_port, 10);
   const dns = sampleTop((ev) => ev.data && ev.data.dns && (ev.data.dns.query || (ev.data.dns.queries && ev.data.dns.queries[0] && ev.data.dns.queries[0].rrname)), 10);
   const sni = sampleTop((ev) => ev.data && ev.data.tls && ev.data.tls.sni, 10);
-  const hosts = B(agg.hosts).length ? B(agg.hosts) : sampleTop((ev) => ev.host, 12);
-  const srcCard = new Set(src.map((x) => x.key)).size;
-  const dstCard = new Set(dst.map((x) => x.key)).size;
-  const hostCard = V(agg.host_card) || new Set(hits.map((ev) => ev.host).filter(Boolean)).size;
-  const alerts = (state.network && state.network.alerts) || { hits: [], total: 0, aggregations: {} };
-  const alertTotal = alerts.total || 0;
-  const alertSev = (alerts.aggregations && alerts.aggregations.severity && alerts.aggregations.severity.buckets) || [];
+  const ports = sampleTop((ev) => ev.data && ev.data.dest_port, 10);
 
-  const endpoints = src.slice(0, 4).map((x) => ({
-    kind: 'endpoint', value: x.key, label: x.key, count: x.count,
-    sub: `${internal(x.key) ? 'internal' : 'external'} · ${x.count} events`,
-  }));
-  const serviceMap = new Map();
-  const addService = (value, kind, count) => {
-    if (!value) return;
-    const key = String(value);
-    const prev = serviceMap.get(key);
-    if (prev) prev.count += count;
-    else serviceMap.set(key, { kind: 'service', value: key, label: key, count, serviceKind: kind });
-  };
-  sni.forEach((x) => addService(x.key, 'TLS', x.count));
-  dns.forEach((x) => addService(x.key, 'DNS', x.count));
-  dst.filter((x) => !internal(x.key)).forEach((x) => addService(x.key, 'IP', x.count));
-  if (serviceMap.size < 4) ports.forEach((x) => addService(`port ${x.key}`, 'PORT', x.count));
-  const services = [...serviceMap.values()]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 4)
-    .map((s) => ({ ...s, sub: `${s.serviceKind} · ${s.count} events` }));
+  const attackNodes = new Set();
+  model.pairs.filter((p) => p.attack).forEach((p) => { attackNodes.add(p.src); attackNodes.add(p.dst); });
+  const sourceNodes = model.sources.map((s) => flowNode(s, 'src', attackNodes.has(s.key))).join('');
+  const destNodes = model.dests.map((d) => flowNode(d, 'dst', attackNodes.has(d.key))).join('');
+  const rows = pairRows({ pairs: model.tablePairs || model.pairs }, sampled || 1);
 
-  const publicCount = dst.filter((x) => !internal(x.key)).reduce((a, x) => a + x.count, 0);
-  const alertHit = (alerts.hits || []).map((ev) => {
-    const d = ev.data || {}; const a = d.alert || {};
-    return { src: d.src_ip || '', dst: d.dest_ip || '', signature: a.signature || 'Network alert' };
-  }).find((x) => x.src && x.dst);
-  const model = {
-    endpoints,
-    services,
-    attack: alertHit || null,
-    center: {
-      kind: 'center', value: hosts[0] && hosts[0].key || 'monitored network',
-      label: hosts[0] && hosts[0].key || 'Monitored network',
-      count: total, sub: `${hostCard} hosts · ${srcCard} sources`,
-    },
-    cloud: {
-      kind: 'cloud', value: 'Internet / cloud', label: 'Internet / Cloud',
-      count: publicCount, sub: `${publicCount} public flows`,
-    },
-    alerts: {
-      kind: 'alert', value: 'network-alerts', label: 'Network alerts',
-      count: alertTotal, sub: `${alertTotal} in window`,
-    },
-  };
+  const alertPair = model.pairs.find((p) => p.attack) || model.allPairs.find((p) => p.attack);
+  const alertHit = alertPair ? {
+    src: alertPair.src, dst: alertPair.dst,
+    signature: ((alerts.hits || []).find((ev) => {
+      const f = canonical(ev);
+      return (f.src === alertPair.src && f.dst === alertPair.dst) || (f.src === alertPair.dst && f.dst === alertPair.src);
+    }) || {}).data?.alert?.signature || 'Network alert',
+  } : null;
 
-  const talkers = src.length ? src.slice(0, 8) : hosts.slice(0, 8).map((h) => ({ key: h.key, count: h.count }));
+  const talkers = model.sources.length ? model.sources : model.allPairs.slice(0, 8).map((p) => ({ key: p.src, count: p.count }));
   const talkerRows = talkers.map((x, i) => {
-    const share = sampleTotal ? Math.round((x.count / sampleTotal) * 100) : 0;
-    return `<tr data-net-node="1" data-net-kind="endpoint" data-net-value="${C.esc(x.key)}" data-net-label="${C.esc(x.key)}" data-net-count="${C.esc(x.count)}" data-net-sub="${C.esc(`${share}% of network events`)}" tabindex="0" title="Open network entity">
+    const share = sampled ? Math.round((x.count / sampled) * 100) : 0;
+    return `<tr data-net-node="1" data-net-kind="endpoint" data-net-value="${C.esc(x.key)}" data-net-label="${C.esc(x.key)}" data-net-count="${C.esc(x.count)}" data-net-sub="${C.esc(`${share}% of sampled events`)}" tabindex="0" title="Open network entity">
       <td class="dim">${String(i + 1).padStart(2, '0')}</td>
       <td class="ti mono"><span class="cell-truncate">${C.esc(x.key)}</span></td>
       <td class="num">${x.count}</td>
@@ -217,8 +287,13 @@ export function renderNetwork(state) {
     </tr>`;
   }).join('') || '<tr><td colspan="5" class="empty">no source traffic in this window</td></tr>';
 
-  const serviceBars = services.length
-    ? services.map((s) => ({ key: s.label, count: s.count }))
+  const serviceBars = model.dests.length
+    ? model.dests.map((d) => {
+      const app = [...d.apps.entries()].sort((a, b) => b[1] - a[1])[0];
+      const port = [...d.ports.entries()].sort((a, b) => b[1] - a[1])[0];
+      const label = serviceName(port && port[0], app && app[0]);
+      return { key: `${d.key} · ${label}${port ? '/' + port[0] : ''}`, count: d.count };
+    })
     : ports;
   const dnsBars = dns.length ? dns : ports;
   const tlsBars = sni.length ? sni : ports;
@@ -227,35 +302,58 @@ export function renderNetwork(state) {
     <div class="kpis">
       ${C.stat('Network events', total, { accent: true, href: '#/events', sub: 'flow · DNS · HTTP · TLS · SSH' })}
       ${C.stat('Connected systems', hostCard, { sub: 'hosts in window' })}
-      ${C.stat('Unique sources', srcCard, { sub: 'sampled recent' })}
+      ${C.stat('Observed sources', srcCard, { sub: `in latest ${sampled} events` })}
       ${C.stat('Network alerts', alertTotal, { cls: alertTotal ? 'crit' : '', href: '#/alerts', sub: alertSev.length ? 'in selected window' : 'none in window' })}
     </div>
 
-    <div class="network-main">
-      <section class="panel topo-panel">
-        <div class="panel-head">
-          <h3>Data flow topology</h3>
-          <div class="net-legend" aria-label="Topology legend">
-            <span><i class="net-key endpoint"></i>endpoint</span>
-            <span><i class="net-key service"></i>service</span>
-            <span><i class="net-key cloud"></i>cloud</span>
-            <span><i class="net-key alert"></i>alerts</span>
-            <span><i class="net-key attack"></i>attack path</span>
-          </div>
+    <section class="panel topo-panel flow-panel">
+      <div class="panel-head">
+        <h3>Observed flow topology</h3>
+        <div class="net-legend flow-legend" aria-label="Flow legend">
+          <span><i class="net-key dns"></i>DNS</span>
+          <span><i class="net-key tls"></i>TLS / SSH</span>
+          <span><i class="net-key web"></i>HTTP</span>
+          <span><i class="net-key flow"></i>flow</span>
+          <span><i class="net-key alert"></i>alert flow</span>
+          <span class="flow-direction">source <b>→</b> destination</span>
         </div>
-        <div class="topology-wrap">${topology(model)}</div>
-        <div class="topology-foot"><span>Click any node or talker for its details.</span><span>Latest ${sampleTotal} network events · ${dest_count(dstCard)} destinations · ${services.length ? services.length + ' services shown' : 'no service labels'}</span></div>
-      </section>
+        <button class="btn topology-expand" type="button" data-expand-topology aria-expanded="false">Expand</button>
+      </div>
+      <div class="flowmap" data-flowmap style="--flow-rows:${Math.max(1, model.dests.length)}">
+        <div class="flowmap-head"><span>Sources</span><span>${sampled} latest network events</span><span>Destinations</span></div>
+        <div class="flow-body">
+          <svg class="flow-edges" aria-hidden="true"></svg>
+          <div class="flow-col flow-src">${sourceNodes || '<span class="empty">No source IPs in sample</span>'}</div>
+          <div class="flow-mid" aria-hidden="true"></div>
+          <div class="flow-col flow-dst">${destNodes || '<span class="empty">No destination IPs in sample</span>'}</div>
+        </div>
+      </div>
+      <div class="flow-table-wrap">
+        <div class="flow-table-head">
+          <h4>Observed connections</h4>
+          <span>${model.tablePairs.length} pairs · map shows ${model.pairs.length} · top by event count</span>
+        </div>
+        <div class="flow-table-scroll">
+          <table class="flow-table">
+            <thead><tr><th>Source</th><th></th><th>Destination</th><th>Service</th><th class="num">Events</th><th class="num">Share</th><th></th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="topology-foot">
+        <span>Every line is an observed source to destination pair; DNS responses are mapped back to the query direction.</span>
+        <span>${sampled} events · ${destCard} destinations · ${model.totalPairs} pairs</span>
+      </div>
+    </section>
 
-      <aside class="panel net-feed">
-        <div class="panel-head"><h3>Live network signals</h3><div class="panel-action"><a href="#/alerts">All alerts</a></div></div>
-        ${alertHit ? `<div class="net-attack-callout"><span class="net-attack-kicker">Observed attack path</span><b>${C.esc(clip(alertHit.signature, 48))}</b><span>${C.esc(alertHit.src)} → ${C.esc(alertHit.dst)}</span></div>` : ''}
-        <div class="net-signals">${liveSignals(alerts)}</div>
-      </aside>
-    </div>
+    <aside class="panel net-feed">
+      <div class="panel-head"><h3>Live network signals</h3><div class="panel-action"><a href="#/alerts">All alerts</a></div></div>
+      ${alertHit ? `<div class="net-attack-callout"><span class="net-attack-kicker">Observed alert flow</span><b>${C.esc(clip(alertHit.signature, 54))}</b><span>${C.esc(alertHit.src)} → ${C.esc(alertHit.dst)}</span></div>` : ''}
+      <div class="net-signals">${liveSignals(alerts)}</div>
+    </aside>
 
     <div class="grid">
-      ${C.panel('Top talkers', `<table><thead><tr><th>#</th><th>Endpoint</th><th>Events</th><th>Share</th><th>Class</th></tr></thead><tbody>${talkerRows}</tbody></table>`, '', '<span class="table-hint">Sampled recent traffic · click a row</span>')}
+      ${C.panel('Top sources', `<table><thead><tr><th>#</th><th>Endpoint</th><th>Events</th><th>Share</th><th>Class</th></tr></thead><tbody>${talkerRows}</tbody></table>`, '', '<span class="table-hint">Latest sample · click a row</span>')}
       ${C.panel('Services and destinations', serviceBars.length ? C.bars(serviceBars, (i) => i.key && /^port /.test(i.key) ? 'var(--v2)' : 'var(--sc-accent)') : C.empty('no service labels'), '', '<a href="#/hunting?type=tls">Hunt services</a>')}
     </div>
     <div class="grid">
@@ -265,6 +363,6 @@ export function renderNetwork(state) {
     </div>`;
 }
 
-function dest_count(n) {
+export function dest_count(n) {
   return n || 0;
 }
