@@ -23,6 +23,7 @@ import { summarizeEvent, flattenEventData } from './lib/format.js';
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let mapView = { s: 1, cx: 380, cy: 180 }, reloadTimer = null, alertTimer = null, currentUser = null;
+let wyrmPromise = null, wyrmCache = null, wyrmAt = 0;
 
 const s = () => store.state;
 
@@ -70,15 +71,25 @@ function query() {
   if (s().eventType) q.event_type = s().eventType;
   const t = secFilter(s().sec); if (t) q.event_types = t;
   const since = sinceISO(s().range); if (since) q.since = since;
+  const filtered = !!(s().eventType || s().q);
   q.aggs = [
     { name: 'over_time', type: 'date_histogram', interval: q.interval, split: 'event_type' },
     { name: 'types', type: 'terms', field: 'event_type', size: 10 },
-    { name: 'sources', type: 'terms', field: (s().groupField || 'data.src_ip'), size: 12 },
-    { name: 'src_card', type: 'cardinality', field: 'data.src_ip' },
+    { name: 'collectors', type: 'terms', field: 'source', size: 12 },
+    { name: 'collectors_card', type: 'cardinality', field: 'source' },
     { name: 'hosts_card', type: 'cardinality', field: 'host' },
-    { name: 'countries', type: 'terms', field: (s().geoField || 'data.geoip.src_ip.iso'), size: 60 },
-    { name: 'countries_dst', type: 'terms', field: 'data.geoip.dest_ip.iso', size: 60 },
   ];
+  // Raw source-IP grouping is expensive on a multi-million-row event table.
+  // Keep the wide, unfiltered dashboard rich; on a typed/search view use the
+  // indexed collector dimension so the filter actually responds immediately.
+  if (!filtered) {
+    q.aggs.push(
+      { name: 'sources', type: 'terms', field: (s().groupField || 'data.src_ip'), size: 12 },
+      { name: 'src_card', type: 'cardinality', field: 'data.src_ip' },
+      { name: 'countries', type: 'terms', field: (s().geoField || 'data.geoip.src_ip.iso'), size: 60 },
+      { name: 'countries_dst', type: 'terms', field: 'data.geoip.dest_ip.iso', size: 60 },
+    );
+  }
   return q;
 }
 
@@ -121,12 +132,21 @@ async function loadRoute() {
   if (s().view === 'sc' || s().view === 'dependencies' || s().view === 'reports' || s().view === 'sc-overview') { await loadReports(); return; }
   if (s().view !== 'siem') { store.set({}); return; }
   try {
-    const [res, wyrm] = await Promise.all([api.search(query()), loadWyrmwood()]);
-    store.set({ data: res, wyrm, error: null });
+    const res = await api.search(query());
+    store.set({ data: res, error: null });
+    // The edge panel is independent and its source-health query can be much
+    // slower than the main event query. Never block the dashboard on it.
+    if (!wyrmCache || Date.now() - wyrmAt > 60000) {
+      loadWyrmwood().then((wyrm) => {
+        if (s().view === 'siem' && wyrm) store.set({ wyrm });
+      }).catch(() => {});
+    }
   } catch (e) { store.set({ error: e.message }); }
 }
 
-async function loadWyrmwood() {
+async function loadWyrmwood(force = false) {
+  if (!force && wyrmCache && Date.now() - wyrmAt < 60000) return wyrmCache;
+  if (wyrmPromise) return wyrmPromise;
   const q = {
     size: 50, offset: 0, event_types: ['alert'],
     filters: [{ field: 'source', op: 'in',
@@ -154,13 +174,22 @@ async function loadWyrmwood() {
   const since = sinceISO(s().range); if (since) {
     q.since = since; healthQ.since = since;
   }
-  try {
-    const [alerts, status, health] = await Promise.all([
-      api.search(q), api.status(), api.search(healthQ)]);
-    return { alerts, status, health: (health.hits || [])[0] || null };
-  } catch (_) {
-    return { alerts: null, status: null, health: null };
-  }
+  wyrmPromise = (async () => {
+    try {
+      const [alerts, status, health] = await Promise.all([
+        api.search(q), api.status(), api.search(healthQ)]);
+      wyrmCache = { alerts, status, health: (health.hits || [])[0] || null };
+      wyrmAt = Date.now();
+      return wyrmCache;
+    } catch (_) {
+      wyrmCache = { alerts: null, status: null, health: null };
+      wyrmAt = Date.now();
+      return wyrmCache;
+    } finally {
+      wyrmPromise = null;
+    }
+  })();
+  return wyrmPromise;
 }
 
 async function loadReports() {
@@ -219,29 +248,36 @@ async function loadAlerts(live = false) {
 }
 
 async function loadNetwork() {
-  store.set({ network: { data: undefined, error: null } });
+  store.set({ network: { data: undefined, alerts: undefined, error: null } });
   const q = {
-    size: 1, offset: 0,
+    size: 500, offset: 0,
     event_types: ['flow', 'dns', 'http', 'tls', 'ssh'],
     interval: intervalFor(s().range),
     aggs: [
       { name: 'types', type: 'terms', field: 'event_type', size: 10 },
-      { name: 'src', type: 'terms', field: 'data.src_ip', size: 10 },
-      { name: 'dst', type: 'terms', field: 'data.dest_ip', size: 10 },
-      { name: 'ports', type: 'terms', field: 'data.dest_port', size: 10 },
-      { name: 'dns', type: 'terms', field: 'data.dns.query', size: 10 },
-      { name: 'sni', type: 'terms', field: 'data.tls.sni', size: 10 },
       { name: 'hosts', type: 'terms', field: 'host', size: 12 },
-      { name: 'src_card', type: 'cardinality', field: 'data.src_ip' },
-      { name: 'dst_card', type: 'cardinality', field: 'data.dest_ip' },
       { name: 'host_card', type: 'cardinality', field: 'host' },
-      { name: 'over_time', type: 'date_histogram', interval: intervalFor(s().range), split: 'event_type' },
     ],
   };
-  if (s().q) q.q = s().q;
-  const since = sinceISO(s().range); if (since) q.since = since;
-  try { store.set({ network: { data: await api.search(q), error: null } }); }
-  catch (e) { store.set({ network: { data: undefined, error: e.message } }); }
+  const aq = {
+    size: 8, offset: 0, event_type: 'alert', sort: 'ts', order: 'desc',
+    aggs: [
+      { name: 'severity', type: 'terms', field: 'data.alert.severity_label', size: 6 },
+      { name: 'signatures', type: 'terms', field: 'data.alert.signature', size: 8 },
+      { name: 'src', type: 'terms', field: 'data.src_ip', size: 8 },
+      { name: 'dst', type: 'terms', field: 'data.dest_ip', size: 8 },
+    ],
+  };
+  if (s().q) { q.q = s().q; aq.q = s().q; }
+  const since = sinceISO(s().range); if (since) { q.since = since; aq.since = since; }
+  try {
+    const data = await api.search(q);
+    let alerts = null;
+    try { alerts = await api.search(aq); } catch (_) { /* topology still renders */ }
+    store.set({ network: { data, alerts, error: null } });
+  } catch (e) {
+    store.set({ network: { data: undefined, alerts: undefined, error: e.message } });
+  }
 }
 
 async function loadHunting() {
@@ -437,6 +473,11 @@ function render() {
   const logoTab = document.getElementById('logoTab');
   if (logoTab) logoTab.textContent = scMode ? 'SUPPLY CHAIN' : 'LOCAL SIEM';
   document.title = scMode ? 'GOSSAMER' : 'OCELLI';
+  const favicon = document.getElementById('favicon');
+  if (favicon) {
+    favicon.href = scMode ? '/static/icons/gossamer-mark.png'
+      : '/static/icons/favicon.svg?v=3';
+  }
   document.body.dataset.product = scMode ? 'sc' : 'siem';
   document.body.dataset.view = s().view || 'overview';
   const toolbar = document.getElementById('toolbar');
@@ -720,6 +761,50 @@ function openAlert(ev) {
       if (m) m.textContent = 'Not permitted or failed';
     }
   });
+}
+
+function openNetworkNode(n) {
+  const modal = document.getElementById('flyout');
+  if (!modal) return;
+  const kind = ({ endpoint: 'Endpoint', service: 'Service',
+    cloud: 'Internet / cloud', alert: 'Alert source', center: 'Monitored network' })[n.kind] || n.kind;
+  document.getElementById('flyKicker').textContent = 'Network topology';
+  document.getElementById('flyTitle').textContent = n.label || n.value || 'Network entity';
+  const hits = (s().network && s().network.alerts && s().network.alerts.hits) || [];
+  const related = hits.filter((ev) => {
+    const d = ev.data || {};
+    return d.src_ip === n.value || d.dest_ip === n.value;
+  }).slice(0, 4);
+  const body = document.getElementById('flyBody');
+  const value = String(n.value || '');
+  const rows = [
+    ['Kind', kind],
+    ['Value', value],
+    ['Observed events', n.count],
+    ['Context', n.sub || '—'],
+  ];
+  body.innerHTML = `<div class="detail-meta">${esc(kind)} · ${esc(n.count)} events in the selected window</div>
+    <div class="detail-actions">
+      <a class="btn" href="#/events?q=${encodeURIComponent(value)}" data-close-modal>Filter events</a>
+      <a class="btn" href="#/hunting?q=${encodeURIComponent(value)}" data-close-modal>Hunt entity</a>
+      <button class="btn" type="button" data-copy-network>Copy value</button>
+    </div>
+    <div class="detail-grid">${rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    ${related.length ? `<div class="detail-section"><h4>Related alerts</h4>${related.map((ev) => {
+      const a = (ev.data || {}).alert || {};
+      return `<div class="net-related"><span>${C.severityBadge(a.severity_label || 'INFO')}</span><b>${esc(a.signature || 'Network alert')}</b></div>`;
+    }).join('')}</div>` : ''}`;
+  const copy = body.querySelector('[data-copy-network]');
+  if (copy) copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      C.toast('Network entity copied.', 'ok');
+    } catch (_) {
+      C.toast('Clipboard access was denied.', 'warn');
+    }
+  });
+  body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', () => { modal.hidden = true; }));
+  modal.hidden = false;
 }
 
 function openFinding(f, report) {
@@ -1208,6 +1293,24 @@ function onClick(e) {
     const ev = s().events || {}; ev.page = Math.max(0, (ev.page || 0) + parseInt(eventPg.dataset.eventPg, 10));
     store.set({ events: { ...ev } }); loadEvents(); return;
   }
+  const netAlert = e.target.closest('[data-net-alert]');
+  if (netAlert) {
+    const i = parseInt(netAlert.dataset.netAlert, 10);
+    const ev = s().network && s().network.alerts && s().network.alerts.hits && s().network.alerts.hits[i];
+    if (ev) openEvent(ev);
+    return;
+  }
+  const netNode = e.target.closest('[data-net-node]');
+  if (netNode) {
+    openNetworkNode({
+      kind: netNode.dataset.netKind || 'endpoint',
+      value: netNode.dataset.netValue || '',
+      label: netNode.dataset.netLabel || netNode.dataset.netValue || '',
+      count: netNode.dataset.netCount || '0',
+      sub: netNode.dataset.netSub || '',
+    });
+    return;
+  }
   const frow = e.target.closest('#app tbody tr[data-finding-id]');
   if (frow) {
     const id = frow.dataset.findingId;
@@ -1412,7 +1515,6 @@ async function boot() {
   if (!hasSiem && (!location.hash || location.hash === '#/overview')) {
     history.replaceState(null, '', '#/sc-overview');
   }
-  if (!currentUser) showLogin('');
   const authCfg = hasSiem ? await api.authConfig() : null;
   const loginForm = document.getElementById('loginForm');
   if (loginForm && authCfg) {
@@ -1498,6 +1600,9 @@ async function boot() {
     }
     if (err) err.textContent = 'Invalid username, password, or code';
   });
+  // Show the login form only after its submit handler is wired. This avoids a
+  // native form submit if an operator clicks before the boot sequence finishes.
+  if (!currentUser) showLogin('');
   const avatar = document.getElementById('avatar');
   const umenu = document.getElementById('userMenu');
   if (avatar && umenu) avatar.addEventListener('click', () => {
@@ -1585,8 +1690,14 @@ async function boot() {
         const run = document.querySelector('[data-alert-search]');
         if (run) { e.preventDefault(); run.click(); }
       } else {
-        const row = target && target.closest && target.closest('tr[data-eidx],tr[data-aidx],tr[data-cidx],tr[data-idx],tr[data-hidx],tr[data-finding-id]');
-        if (row) { e.preventDefault(); row.click(); }
+        const netTarget = target && target.closest && target.closest('[data-net-node],[data-net-alert]');
+        if (netTarget) {
+          e.preventDefault();
+          netTarget.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        } else {
+          const row = target && target.closest && target.closest('tr[data-eidx],tr[data-aidx],tr[data-cidx],tr[data-idx],tr[data-hidx],tr[data-finding-id]');
+          if (row) { e.preventDefault(); row.click(); }
+        }
       }
     }
     if (e.key === '/' && !/input|textarea|select/i.test((e.target && e.target.tagName) || '')) {
