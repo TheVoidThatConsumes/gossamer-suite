@@ -38,6 +38,14 @@ REGISTRY: dict[str, ToolSpec] = {
         audit_args=("scan", "--json"),
         id_prefix="VS-",
     ),
+    # Wireless sensor (same-LAN edge IDS). Its audit surface emits the shared
+    # finding envelope; the sensor daemon and hardware stay outside the suite.
+    "wyrm": ToolSpec(
+        name="wyrm",
+        command="wyrm",
+        audit_args=("audit", "--json"),
+        id_prefix="WW-",
+    ),
     
     # "molt": ToolSpec(name="molt", command="molt", audit_args=("check", "--json"), id_prefix="ML-"),
 }
