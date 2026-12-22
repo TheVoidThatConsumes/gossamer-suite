@@ -41,8 +41,10 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           packages-dir: dist/web
+          skip-existing: true   # retries must not fail on files already published
 
       - name: Publish gossamer-suite
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           packages-dir: dist/suite
+          skip-existing: true   # retries must not fail on files already published
