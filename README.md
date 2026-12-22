@@ -79,7 +79,7 @@ pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
 
 `gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
 
-wyrm is host-dependent and excluded from `gossamer audit`; install it separately from its own repository and use the `gossamer wyrm ...` passthrough.
+wyrm is host-dependent and excluded from `gossamer audit`; install the `wyrmwood` distribution (it provides the `wyrm` command) from its own repository and use the `gossamer wyrm ...` passthrough. Never `pip install wyrm`: that PyPI name is an unrelated project.
 
 **Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
 
