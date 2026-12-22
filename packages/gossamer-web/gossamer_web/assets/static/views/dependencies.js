@@ -4,7 +4,7 @@ import * as C from '../components.js';
 const RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, INFO: 4 };
 const worst = (list) => list.map((f) => f.severity).sort((a, b) => (RANK[a] ?? 9) - (RANK[b] ?? 9))[0] || 'INFO';
 const isDep = (f) => /depend|package|supply|vulnerab|sbom/i.test(`${f.category || ''} ${f.title || ''} ${f.id || ''} ${f.location || ''}`) || f.package;
-const keyOf = (f) => f.package || f.dependency || f.location || f.title || 'unknown';
+const keyOf = (f) => String(f.package || f.dependency || f.location || f.title || 'unknown');
 
 export function renderDependencies(state) {
   const rep = state.report;
@@ -29,13 +29,14 @@ export function renderDependencies(state) {
       </div>`;
   }
 
-  const all = rep.findings || [];
+  const all = (Array.isArray(rep.findings) ? rep.findings : []).filter((f) => f && typeof f === 'object');
   const deps = all.filter(isDep);
   const pkgsMap = Object.create(null);
 
   // SBOM packages (CycloneDX/SPDX normalized by the server).
-  (rep.dependencies || []).forEach((d) => {
-    const name = d.name || d.package;
+  (Array.isArray(rep.dependencies) ? rep.dependencies : []).forEach((d) => {
+    if (!d || typeof d !== 'object') return;
+    const name = String(d.name || d.package || '');
     if (!name) return;
     const sev = d.severity ? String(d.severity).toUpperCase() : null;
     pkgsMap[name] = {
@@ -90,18 +91,19 @@ export function renderDependencies(state) {
     <td class="dim"><span class="cell-truncate" title="${C.esc(p.list.slice(0, 3).map((f) => f.title).join(' · '))}">${C.esc(p.list.slice(0, 3).map((f) => f.title).join(' · ')) || '—'}</span></td>
   </tr>`).join('') || '<tr><td colspan="8" class="empty">no dependencies or dependency findings</td></tr>';
 
-  const others = (state.reports || []).filter((r) => r.id !== state.reportId);
+  const others = (Array.isArray(state.reports) ? state.reports : []).filter((r) => r && r.id !== state.reportId);
   const compare = state.reportId && others.length
-    ? `<select id="diffTarget" class="sel">${others.map((r) => `<option value="${r.id}">${C.esc(r.name || r.repo || ('#' + r.id))}</option>`).join('')}</select><button class="btn" data-diff-run="1">Compare</button>`
+    ? `<select id="diffTarget" class="sel">${others.map((r) => `<option value="${C.esc(r.id)}">${C.esc(r.name || r.repo || ('#' + r.id))}</option>`).join('')}</select><button class="btn" data-diff-run="1">Compare</button>`
     : `<span class="dim">${state.reportId ? 'No other stored reports to compare.' : 'Save this report to compare.'}</span>`;
 
   const diffHtml = state.diff ? (() => {
     const d = state.diff;
+    const counts = d.counts || {};
     const addRows = (d.added || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.version || '—')}</td><td>${x.severity ? C.severityBadge(x.severity) : '—'}</td></tr>`).join('');
     const remRows = (d.removed || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.version || '—')}</td><td>${x.severity ? C.severityBadge(x.severity) : '—'}</td></tr>`).join('');
-    const chgRows = (d.changed || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.from_version || '—')} → ${C.esc(x.to_version || '—')}</td><td>${x.direction}</td><td>${x.from_severity ? C.severityBadge(x.from_severity) : '—'} → ${x.to_severity ? C.severityBadge(x.to_severity) : '—'}</td></tr>`).join('');
+    const chgRows = (d.changed || []).map((x) => `<tr><td class="ti">${C.esc(x.name)}</td><td class="dim">${C.esc(x.from_version || '—')} → ${C.esc(x.to_version || '—')}</td><td>${C.esc(x.direction)}</td><td>${x.from_severity ? C.severityBadge(x.from_severity) : '—'} → ${x.to_severity ? C.severityBadge(x.to_severity) : '—'}</td></tr>`).join('');
     return `<div class="panel"><h3>SBOM diff · ${C.esc(d.base.name || '')} → ${C.esc(d.target.name || '')}</h3>
-      <div class="huntbar"><span class="cst st-ack">+${d.counts.added} added</span><span class="cst st-open">−${d.counts.removed} removed</span><span class="cst st-closed">${d.counts.changed} changed</span></div>
+      <div class="huntbar"><span class="cst st-ack">+${C.esc(Number(counts.added) || 0)} added</span><span class="cst st-open">−${C.esc(Number(counts.removed) || 0)} removed</span><span class="cst st-closed">${C.esc(Number(counts.changed) || 0)} changed</span></div>
       <div class="grid2">
         ${C.panel('Added', `<table><thead><tr><th>Package</th><th>Version</th><th>Severity</th></tr></thead><tbody>${addRows || '<tr><td colspan="3" class="empty">none</td></tr>'}</tbody></table>`)}
         ${C.panel('Removed', `<table><thead><tr><th>Package</th><th>Version</th><th>Severity</th></tr></thead><tbody>${remRows || '<tr><td colspan="3" class="empty">none</td></tr>'}</tbody></table>`)}
@@ -123,7 +125,7 @@ export function renderDependencies(state) {
       ${C.stat('Packages', pkgs.length, { accent: true, sub: 'in this report' })}
       ${C.stat('Critical', crit, { cls: 'crit', sub: 'packages at worst' })}
       ${C.stat('High', high, { cls: 'high', sub: 'packages at worst' })}
-      ${C.stat(rep.dependencies && rep.dependencies.length ? 'SBOM packages' : 'Dependency findings', rep.dependencies && rep.dependencies.length ? rep.dependencies.length : deps.length, { sub: `of ${all.length} findings` })}
+      ${C.stat(Array.isArray(rep.dependencies) && rep.dependencies.length ? 'SBOM packages' : 'Dependency findings', Array.isArray(rep.dependencies) && rep.dependencies.length ? rep.dependencies.length : deps.length, { sub: `of ${all.length} findings` })}
     </div>
     ${diffHtml}
     <div class="grid">

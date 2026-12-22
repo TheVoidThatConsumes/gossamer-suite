@@ -95,3 +95,157 @@ closing the "never-evaluated repo passes the gate" bug with real traffic:
 
 tokenwatch still has no non-severity-scale category and never sets the
 field, unchanged from the "Not in scope" note above.
+
+---
+
+# Core CLI/schema decisions (December 2026 audit)
+
+These are the decisions behind the core-repo fixes; each has a regression
+test in `tests/`.
+
+## Schema version compatibility policy
+
+`schema_version` is `"1.0"` in both `finding-envelope.schema.json` and
+`aggregate-report.schema.json`. Policy:
+
+- **Additive, optional changes keep 1.0** -- a new optional property, a new
+  `$defs` entry, or a taxonomy slug addition. Consumers that ignore unknown
+  fields (both schemas set `additionalProperties: true` where appropriate)
+  keep working unchanged.
+- **Breaking changes bump the version** and require lockstep updates in
+  every producer and consumer (suite tools, Web, Ocelli) in the same
+  release window: removing/renaming a field, changing a type, making an
+  optional field required, or tightening validation so previously-valid
+  output is rejected.
+- Consumers must treat an unknown `schema_version` as unsupported and fail
+  closed rather than best-effort parse it.
+- `scripts/check_build.py` asserts both schema files declare the same
+  `const`, so a partial bump fails the build.
+
+## `gossamer audit` exit codes
+
+- Without `--gate`, audit is **advisory for findings**: it prints the report
+  and exits 0 even with CRITICAL findings. It still exits 1 when a tool
+  errored (crash/timeout/invalid envelope) -- an incomplete audit is not a
+  clean audit.
+- With `--gate SEV`, it exits non-zero on any finding at/above `SEV`, any
+  non-scored finding (always fail-closed), or any tool error.
+  `--allow-tool-errors` opts out of only the last check.
+- `--require-tools` makes a run that executed no tools fail, with or
+  without `--gate`; an empty audit is not a clean audit.
+- The README's old "every command exits non-zero on findings" principle was
+  wrong for the suite CLI (it is true of the individual tools); it now
+  describes gate behavior explicitly.
+
+## Tool errors, envelope validation, and gating
+
+Each tool's parsed envelope is validated against
+`finding-envelope.schema.json` (plus the category taxonomy) before any
+finding is merged. A tool that crashes, times out, emits non-JSON, emits a
+non-object, or emits a schema-invalid envelope is recorded in `errors` and
+contributes no findings. Errors block `--gate` by default. Unknown
+severities or a string `non_scored` therefore become errors instead of
+silently escaping the severity or non-scored counts.
+
+`audit --json` refuses to emit non-JSON values (`allow_nan=False`): NaN and
+Infinity are accepted by Python's `json` module but rejected by strict
+consumers such as the Web dashboard's `JSON.parse`.
+
+## Attribution and repository identity
+
+- Errors and warnings are attributed by the **registry spec name**, never a
+  tool's self-reported `tool` field (that field is spoofable, and wyrm
+  reports `wyrmwood`). Envelope validation still requires `tool` to be a
+  string.
+- `repo` in the aggregate report is the **absolute** normalized path
+  (`os.path.abspath`), not whatever relative spelling was passed on the
+  command line, so reports from different working directories identify the
+  same repository.
+
+## Per-tool timeout
+
+`--timeout SECONDS` (default 300) bounds each tool. On POSIX the whole
+process group is killed on timeout, so a tool's spawned workers do not
+outlive the audit; other platforms kill the direct child.
+
+## wyrm is not part of repo audits
+
+`ToolSpec.repo_audit=False` for wyrm: its findings describe the host's
+wireless environment, not the repository under audit, so including it would
+fail a repo gate for unrelated reasons (and poison CI self-audits). It stays
+in the registry for `gossamer status` and the `gossamer wyrm ...`
+passthrough. `tools_run`/`tools_missing` in aggregate reports exclude it.
+
+## Web report-import contract
+
+Web applies a **minimal client-side shape guard** (`reportShapeErrors` in
+`static/lib/format.js`) to user-imported reports -- object shape, findings
+array of objects, string id/severity/category/title/location, known
+severity, boolean `non_scored`, array dependencies. It is not a JSON Schema
+validator. The authoritative validation is `gossamer validate-schema --kind
+aggregate` and the server that stores reports; the aggregate schema
+description now says exactly that instead of claiming Web fully validates.
+
+## Accepted findings (tokenwatch TW-26 baseline)
+
+`.tokenwatch.baseline` is a versioned JSON allowlist of exact fingerprints
+(auto-discovered by tokenwatch at the scanned path). Every entry needs a
+human `reason` and an `expires` date; wildcards, malformed entries, and HMAC
+failures are rejected, and an expired entry stops matching. tokenwatch keeps
+an accepted finding visible in the envelope (`accepted: true`, severity
+`INFO`) instead of hiding it.
+
+`aggregate.py` excludes `accepted: true` findings from its recomputed
+severity buckets and adds `accepted_count` to `summary`, so accepted items
+never gate at any `--gate` threshold while staying in `findings`. `total`
+still counts every merged finding. `non_scored_count` counts every finding,
+accepted or not -- a coverage gap is never suppressible, so acceptance
+cannot mask it.
+
+The baseline is unsigned unless `TOKENWATCH_STATE_KEY` is set, so it is
+attacker-writable: treat changes to it as security-relevant review.
+`tests/test_baseline.py` re-derives the live blob fingerprint and checks the
+expiry, so a stale acceptance fails CI instead of silently no longer
+matching.
+
+In CI, the self-audit job signs the checked-out baseline when the
+`TOKENWATCH_STATE_KEY` repository secret is available, and otherwise
+proceeds unsigned with tokenwatch's warning visible. The key is never
+printed. CI-side signing is not tamper-evidence -- it signs whatever entries
+are checked out -- so the durable trust path is a maintainer-signed baseline
+committed from a machine holding the key. Configure the secret in GitHub:
+Settings -> Secrets and variables -> Actions -> New repository secret.
+Release and refresh steps: `RELEASING.md`.
+
+## Self-audit preconditions (CI)
+
+The suite CI self-audit keeps the gate at `--gate HIGH` with no
+`--allow-tool-errors`.
+
+- `.pipewatch_baseline` is committed, and CI only verifies that it parses and
+  names an existing commit. It is never regenerated in the same checkout --
+  that made drift detection vacuous. The file is an unsigned plain-text
+  commit SHA today: anyone who can write the repo can edit it, so treat it as
+  reviewed code; set `PIPEWATCH_HMAC_KEY` to sign it. When an intentional
+  pipeline change trips `workflow-step-tampering`, review the diff, merge,
+  then run `pipewatch baseline` on the merged commit and commit the refreshed
+  file in a follow-up (with no pipeline edits in it, that follow-up is green).
+- The job runs `vsac refresh .` before the audit. The audit itself stays
+  offline; refresh is the one explicit network step, and a refresh failure
+  fails the job. Without it, an empty cache produces non-scored coverage gaps
+  that always block the gate.
+- No PEM-shaped literal exists anywhere in the tree (fixtures assemble
+  headers at runtime) and there is no `.tokenwatchignore`. Known limitation:
+  `tokenwatch --history` still reports the fake PEM blob committed in
+  c58d8e0. Removing that requires a history rewrite (e.g. a squash before
+  merge); until then the historical finding blocks the gate by design rather
+  than being permanently ignored.
+
+## gossamer-web Python floor
+
+`gossamer-web` declares `requires-python >=3.9` while the suite CLI declares
+`>=3.12`. This is intentional: it is an assets-only package whose Python code
+is `pathlib` only, and non-suite consumers (e.g. Ocelli) must not be forced
+onto the suite CLI's floor. If the package ever ships runtime code using
+3.12-only syntax, both floors must move together.
+

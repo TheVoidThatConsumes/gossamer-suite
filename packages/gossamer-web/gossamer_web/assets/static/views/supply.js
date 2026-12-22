@@ -10,15 +10,15 @@ const META = {
 };
 
 function storedList(state) {
-  const reports = state.reports || [];
+  const reports = (Array.isArray(state.reports) ? state.reports : []).filter((r) => r && typeof r === 'object');
   if (!reports.length) return C.empty('No reports stored on this server yet.');
   const rows = reports.map((r) => `<tr>
     <td class="ti"><span class="cell-truncate" title="${C.esc(r.name || r.repo || 'report')}">${C.esc(r.name || r.repo || 'report')}</span></td>
     <td class="dim"><span class="cell-truncate" title="${C.esc(r.repo || '')}">${C.esc(r.repo || '—')}</span></td>
-    <td class="num">${r.findings || 0}</td>
-    <td class="num">${r.dependencies || 0}</td>
-    <td>${((r.critical || 0) + (r.high || 0)) ? '<span class="badge s-CRITICAL">fail</span>' : '<span class="badge s-LOW">pass</span>'}</td>
-    <td class="row-actions"><button type="button" class="btn" data-report-load="${r.id}">Open</button></td>
+    <td class="num">${C.esc(Number(r.findings) || 0)}</td>
+    <td class="num">${C.esc(Number(r.dependencies) || 0)}</td>
+    <td>${((Number(r.critical) || 0) + (Number(r.high) || 0)) ? '<span class="badge s-CRITICAL">fail</span>' : '<span class="badge s-LOW">pass</span>'}</td>
+    <td class="row-actions"><button type="button" class="btn" data-report-load="${C.esc(r.id)}">Open</button></td>
   </tr>`).join('');
   return `<div class="panel" style="padding:0">
     <div class="panel-head"><h3>Stored reports</h3><div class="panel-action"><a href="#/reports">Report library</a></div></div>
@@ -58,7 +58,10 @@ export function renderSupply(state) {
       ${storedList(state)}`;
   }
 
-  const list = rep.findings || [];
+  // Stored reports come from the server and may predate the current schema:
+  // never assume findings/dependencies are arrays or ids are strings.
+  const list = (Array.isArray(rep.findings) ? rep.findings : []).filter((f) => f && typeof f === 'object');
+  const dependencyCount = Array.isArray(rep.dependencies) ? rep.dependencies.length : 0;
   let crit = 0, high = 0, ns = 0;
   list.forEach((f) => {
     if (f.severity === 'CRITICAL') crit++;
@@ -68,7 +71,7 @@ export function renderSupply(state) {
   const pass = crit === 0 && high === 0 && ns === 0;
   const groups = Object.create(null);
   list.forEach((f) => {
-    const p = (f.id || '??').split('-')[0] || '??';
+    const p = String(f.id || '??').split('-')[0] || '??';
     (groups[p] = groups[p] || []).push(f);
   });
   const tools = Object.keys(groups).sort();
@@ -129,7 +132,7 @@ export function renderSupply(state) {
       <div class="sc-gate-metrics">
         <span><b>${list.length}</b> findings</span>
         <span><b>${tools.length}</b> tools</span>
-        <span><b>${(rep.dependencies || []).length}</b> packages</span>
+        <span><b>${dependencyCount}</b> packages</span>
       </div>
       <a class="btn" href="#/dependencies">Inspect dependencies</a>
     </div>
@@ -141,6 +144,6 @@ export function renderSupply(state) {
       ${C.stat('Non-scored', ns, { sub: 'coverage gaps' })}
     </div>
 
-    ${(!list.length && (rep.dependencies || []).length) ? `<div class="panel"><div class="panel-head"><h3>SBOM imported</h3><div class="panel-action"><a href="#/dependencies">Open dependencies</a></div></div><p class="dim">This report contains ${(rep.dependencies || []).length} packages but no findings. The dependency view still shows the package inventory and comparison tools.</p></div>` : ''}
+    ${(!list.length && dependencyCount) ? `<div class="panel"><div class="panel-head"><h3>SBOM imported</h3><div class="panel-action"><a href="#/dependencies">Open dependencies</a></div></div><p class="dim">This report contains ${dependencyCount} packages but no findings. The dependency view still shows the package inventory and comparison tools.</p></div>` : ''}
     ${secs || C.emptyState('This report has no findings', 'The report imported successfully, but it contains no finding records. Dependencies may still be present.', '<a class="btn" href="#/dependencies">Open dependencies</a>')}`;
 }

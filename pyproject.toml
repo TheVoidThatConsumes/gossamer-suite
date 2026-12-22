@@ -4,8 +4,17 @@ version = "0.1.0"
 description = "Unified CLI for the Gossamer supply chain security suite"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 authors = [{ name = "David Obi" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Environment :: Console",
+    "Topic :: Security",
+    "Operating System :: OS Independent",
+]
 dependencies = [
     "jsonschema>=4.20,<5.0",
     # jsonschema's date-time format check is silently disabled without this
@@ -15,6 +24,12 @@ dependencies = [
 ]
 # Suite members are optional extras, not hard deps -- gossamer works
 # with whichever tools are installed, and degrades gracefully otherwise.
+
+[project.urls]
+Homepage = "https://github.com/TheVoidThatConsumes/gossamer-suite"
+Source = "https://github.com/TheVoidThatConsumes/gossamer-suite"
+"Bug Tracker" = "https://github.com/TheVoidThatConsumes/gossamer-suite/issues"
+Documentation = "https://github.com/TheVoidThatConsumes/gossamer-suite#readme"
 
 [project.optional-dependencies]
 tokenwatch = ["tokenwatch-cli>=0.1,<1.0"]

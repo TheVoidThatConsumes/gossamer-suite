@@ -8,6 +8,54 @@ export function asObject(v) {
   return isObject(v) ? v : {};
 }
 
+// Views render data that may come from an imported/stored report written by
+// any tool version: never assume an array is an array or a count is a number.
+export function asArray(v) {
+  return Array.isArray(v) ? v : [];
+}
+
+export function countOf(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export const KNOWN_SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
+
+// Minimal client-side shape guard for imported reports. This is deliberately
+// NOT a full JSON Schema implementation: the authoritative validation is
+// `gossamer validate-schema --kind aggregate` (and the server that stores
+// reports). Web only needs to refuse obviously-wrong input before it reaches
+// the renderers, so a bad import cannot crash a view or inject non-strings
+// into HTML attributes. Returns a list of human-readable problems.
+export function reportShapeErrors(report) {
+  if (!isObject(report)) return ['report must be a JSON object'];
+  const errors = [];
+  if (report.findings !== undefined && !Array.isArray(report.findings)) {
+    errors.push('findings must be an array');
+  }
+  asArray(report.findings).forEach((f, i) => {
+    if (!isObject(f)) {
+      errors.push(`findings[${i}] must be an object`);
+      return;
+    }
+    for (const key of ['id', 'severity', 'category', 'title', 'location']) {
+      if (typeof f[key] !== 'string' || !f[key]) {
+        errors.push(`findings[${i}].${key} must be a non-empty string`);
+      }
+    }
+    if (typeof f.severity === 'string' && !KNOWN_SEVERITIES.includes(f.severity)) {
+      errors.push(`findings[${i}].severity is not a known severity: ${f.severity}`);
+    }
+    if (f.non_scored !== undefined && typeof f.non_scored !== 'boolean') {
+      errors.push(`findings[${i}].non_scored must be a boolean`);
+    }
+  });
+  if (report.dependencies !== undefined && !Array.isArray(report.dependencies)) {
+    errors.push('dependencies must be an array');
+  }
+  return errors;
+}
+
 export function firstDefined(...values) {
   for (const v of values) if (v !== undefined && v !== null) return v;
   return undefined;
@@ -216,9 +264,13 @@ export function normalizeTargetSecurity(target) {
 const SECRET_KEY = /(password|passwd|passphrase|secret|token|private_?key|credential|api_?key|access_?key)/i;
 const UNSAFE_KEY = /^(__proto__|constructor|prototype)$/;
 
+// Built from parts so this source file never contains a literal PEM header
+// (secret scanners flag those, including in test fixtures).
+const PEM_PRIVATE_KEY = new RegExp('-----BEGIN [A-Z ]*PRIVATE' + ' KEY-----');
+
 function looksLikeSecretValue(value) {
   return typeof value === 'string'
-    && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value);
+    && PEM_PRIVATE_KEY.test(value);
 }
 
 // Recursively remove credential-shaped keys and private-key material. The

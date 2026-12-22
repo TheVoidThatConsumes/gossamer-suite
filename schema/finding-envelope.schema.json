@@ -56,7 +56,12 @@
         "MEDIUM": { "type": "integer", "minimum": 0 },
         "LOW": { "type": "integer", "minimum": 0 },
         "INFO": { "type": "integer", "minimum": 0 },
-        "non_scored_count": { "type": "integer", "minimum": 0 }
+        "non_scored_count": { "type": "integer", "minimum": 0 },
+        "accepted_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Findings marked `accepted: true` (a reviewed baseline entry). They stay in `findings` but are excluded from the severity buckets, so they never gate. `total` still counts them."
+        }
       }
     },
     "finding": {
@@ -95,6 +100,10 @@
         "non_scored": {
           "type": "boolean",
           "description": "True if this finding's severity is a schema-required placeholder rather than a real risk assessment -- signals that meaningful evaluation could not proceed for this finding's scope (e.g. no cache entry, no baseline, declined manifest format). Absent or false means this finding participates in normal severity-based gating."
+        },
+        "accepted": {
+          "type": "boolean",
+          "description": "True if a reviewed findings baseline accepted this exact finding (tokenwatch TW-26). Accepted findings stay visible (severity INFO) but are excluded from the aggregate gate's severity counts; they are never a way to accept coverage gaps."
         }
       }
     }

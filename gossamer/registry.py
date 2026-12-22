@@ -17,6 +17,12 @@ class ToolSpec:
     command: str         # binary on PATH, e.g. "tokenwatch"
     audit_args: tuple     # args that produce the shared JSON envelope
     id_prefix: str        # finding id prefix, e.g. "TW-"
+    # Whether `gossamer audit` includes this tool. False for tools whose
+    # audit output depends on host hardware/environment rather than the
+    # repository being audited (wyrm's wireless sensor), which would
+    # otherwise poison a repo self-audit with unrelated findings. The tool
+    # is still listed by `gossamer status` and reachable via passthrough.
+    repo_audit: bool = True
 
 
 REGISTRY: dict[str, ToolSpec] = {
@@ -40,11 +46,15 @@ REGISTRY: dict[str, ToolSpec] = {
     ),
     # Wireless sensor (same-LAN edge IDS). Its audit surface emits the shared
     # finding envelope; the sensor daemon and hardware stay outside the suite.
+    # Excluded from repo audits: its findings describe the host's wireless
+    # environment, not the repository, so a self-audit gate would fail for
+    # reasons unrelated to the code. `gossamer wyrm ...` still works.
     "wyrm": ToolSpec(
         name="wyrm",
         command="wyrm",
         audit_args=("audit", "--json"),
         id_prefix="WW-",
+        repo_audit=False,
     ),
     
     # "molt": ToolSpec(name="molt", command="molt", audit_args=("check", "--json"), id_prefix="ML-"),

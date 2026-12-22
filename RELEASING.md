@@ -1,0 +1,100 @@
+# Releasing the Gossamer suite
+
+Ordered steps to close the release-dependent residuals of the core repo's
+self-audit. Steps that need a human with credentials are marked
+**CREDENTIALS**. Run them in this order: extras must not point at versions
+that do not exist yet, and baselines must be refreshed after the tool
+releases, not before.
+
+## 0. Preconditions
+
+- Clean checkout of `gossamer-suite` main; `python3 -m pytest tests/ -q` and
+  `python3 scripts/check_build.py` are green.
+- The `self-audit` job in `.github/workflows/suite.yml` is the acceptance
+  gate: `gossamer audit --gate HIGH --require-tools` plus aggregate schema
+  validation.
+
+## 1. Release tokenwatch (baseline support: TW-26 + TW-28)
+
+**CREDENTIALS:** tokenwatch repo write access + PyPI publish token.
+
+- Release the tokenwatch version that contains `.tokenwatch.baseline`
+  auto-discovery, `--baseline`, and the TW-28 full-key-block PEM identity.
+- Record the released version (used in step 4).
+
+## 2. Release VSac (refresh exit behavior)
+
+**CREDENTIALS:** vsac repo write access + PyPI publish token.
+
+- Release the VSac version whose `refresh` exit behavior CI relies on:
+  `vsac refresh .` must prime the cache and exit non-zero on failure
+  (the audit itself stays offline).
+- Record the released version.
+
+## 3. Release pipewatch
+
+**CREDENTIALS:** pipewatch repo write access + PyPI publish token.
+
+- Release the pipewatch version carrying the baseline/audit behavior the
+  self-audit uses.
+- Record the released version.
+
+## 4. Bump the extras minimums in `pyproject.toml`
+
+- Raise `tokenwatch-cli`, `pipewatch-cli`, and `vsac` lower bounds to the
+  versions released in steps 1-3; keep the `<1.0` upper bounds.
+- `pip install -e ".[dev]"`, then re-run pytest and `check_build.py`.
+- Commit with the release note. **No credentials needed.**
+
+## 5. Refresh the committed pipewatch baseline (after merge)
+
+**CREDENTIALS:** `PIPEWATCH_HMAC_KEY` (maintainer-held secret; optionally also
+a GitHub Actions secret if CI should verify a signed baseline).
+
+```bash
+PIPEWATCH_HMAC_KEY=... pipewatch baseline --repo .
+git add .pipewatch_baseline
+git commit -m "baseline: refresh after <pipeline change>"
+```
+
+This must be its own follow-up commit with no pipeline edits, otherwise it
+reports drift against itself. Unsigned baselines are accepted only while no
+key is configured.
+
+## 6. Update `.tokenwatch.baseline` if fingerprints change
+
+**CREDENTIALS:** a machine with tokenwatch installed; `TOKENWATCH_STATE_KEY`
+only if you want to commit a signed baseline.
+
+- Run `tokenwatch scan . --history --json`, take the PEM finding's
+  fingerprint and update the matching entry (`fingerprint`, `reason`,
+  `expires`). Exact fingerprints only -- no wildcards.
+- Optionally sign before committing:
+  `TOKENWATCH_STATE_KEY=... python -c "from tokenwatch.baseline import sign_file; sign_file('.tokenwatch.baseline')"`.
+- `python3 -m pytest tests/test_baseline.py -q`.
+
+## 7. Confirm the self-audit is green in CI
+
+**CREDENTIALS:** repository admin to set secrets (Settings -> Secrets and
+variables -> Actions -> New repository secret).
+
+- Configure `TOKENWATCH_STATE_KEY` so CI can verify/sign the tokenwatch
+  baseline. Without it the job still runs with an unsigned baseline and
+  tokenwatch's visible warning.
+- Optionally configure `PIPEWATCH_HMAC_KEY` if the pipewatch baseline is
+  signed and CI should verify it.
+- Push and confirm the `suite` workflow's self-audit job passes:
+  `gossamer audit --gate HIGH --require-tools` is green, and
+  `gossamer validate-schema --kind aggregate` accepts its output.
+
+## Trust model
+
+- `.tokenwatch.baseline` and `.pipewatch_baseline` are ordinary repository
+  files: anyone who can write the repo can edit them. Treat baseline changes
+  as security-relevant review, like workflow changes.
+- Signing (`TOKENWATCH_STATE_KEY`, `PIPEWATCH_HMAC_KEY`) makes tampering
+  detectable, but only if the *signed* file is committed by a key holder.
+  CI-side signing removes the warning; it signs whatever is checked out and
+  is therefore not tamper-evidence on its own.
+- Keys are never printed: no `echo`, no `set -x`, no logging of secret env
+  vars.

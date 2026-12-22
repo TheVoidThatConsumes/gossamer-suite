@@ -1,7 +1,7 @@
 // views/reports.js — Gossamer Supply Chain: stored report library
 import * as C from '../components.js';
 
-const gateOf = (r) => ((r.critical || 0) + (r.high || 0) ? 'FAIL' : 'PASS');
+const gateOf = (r) => ((Number(r.critical) || 0) + (Number(r.high) || 0) ? 'FAIL' : 'PASS');
 const gateBadge = (r) => `<span class="badge ${gateOf(r) === 'FAIL' ? 's-CRITICAL' : 's-LOW'}">${gateOf(r)}</span>`;
 
 export function renderReports(state) {
@@ -14,20 +14,20 @@ export function renderReports(state) {
   if (!Array.isArray(state.reports)) {
     return pageHead + (state.reportsError ? C.callout('bad', 'Reports could not be loaded', C.esc(state.reportsError)) : C.loading('Loading the report library…'));
   }
-  const reports = state.reports || [];
-  const findings = reports.reduce((a, r) => a + (r.findings || 0), 0);
-  const deps = reports.reduce((a, r) => a + (r.dependencies || 0), 0);
-  const crit = reports.reduce((a, r) => a + (r.critical || 0), 0);
-  const high = reports.reduce((a, r) => a + (r.high || 0), 0);
+  const reports = (Array.isArray(state.reports) ? state.reports : []).filter((r) => r && typeof r === 'object');
+  const findings = reports.reduce((a, r) => a + (Number(r.findings) || 0), 0);
+  const deps = reports.reduce((a, r) => a + (Number(r.dependencies) || 0), 0);
+  const crit = reports.reduce((a, r) => a + (Number(r.critical) || 0), 0);
+  const high = reports.reduce((a, r) => a + (Number(r.high) || 0), 0);
 
   const rows = reports.map((r) => `<tr>
     <td class="ti"><span class="cell-truncate" title="${C.esc(r.name || r.repo || 'report')}">${C.esc(r.name || r.repo || 'report')}</span></td>
     <td class="dim"><span class="cell-truncate" title="${C.esc(r.repo || '')}">${C.esc(r.repo || '—')}</span></td>
     <td class="dim">${C.esc(r.created ? new Date(r.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—')}</td>
-    <td class="num">${r.findings || 0}</td>
-    <td class="num">${r.dependencies || 0}</td>
+    <td class="num">${C.esc(Number(r.findings) || 0)}</td>
+    <td class="num">${C.esc(Number(r.dependencies) || 0)}</td>
     <td>${gateBadge(r)}</td>
-    <td class="row-actions"><button type="button" class="btn" data-report-load="${r.id}">Open</button><button type="button" class="btn danger" data-report-del="${r.id}" title="Delete report">Delete</button></td>
+    <td class="row-actions"><button type="button" class="btn" data-report-load="${C.esc(r.id)}">Open</button><button type="button" class="btn danger" data-report-del="${C.esc(r.id)}" title="Delete report">Delete</button></td>
   </tr>`).join('') || '<tr><td colspan="7" class="empty">No reports stored yet. Import one above.</td></tr>';
 
   return `${pageHead}

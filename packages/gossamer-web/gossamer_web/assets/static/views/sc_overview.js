@@ -1,7 +1,7 @@
 // views/sc_overview.js — Gossamer Supply Chain: cross-report overview
 import * as C from '../components.js';
 
-const gateOf = (r) => ((r.critical || 0) + (r.high || 0) ? 'FAIL' : 'PASS');
+const gateOf = (r) => ((Number(r.critical) || 0) + (Number(r.high) || 0) ? 'FAIL' : 'PASS');
 const gateBadge = (r) => `<span class="badge ${gateOf(r) === 'FAIL' ? 's-CRITICAL' : 's-LOW'}">${gateOf(r)}</span>`;
 
 export function renderScOverview(state) {
@@ -14,12 +14,12 @@ export function renderScOverview(state) {
   if (!Array.isArray(state.reports)) {
     return pageHead + (state.reportsError ? C.callout('bad', 'Reports could not be loaded', C.esc(state.reportsError)) : C.loading('Loading stored reports…'));
   }
-  const reports = state.reports || [];
-  const findings = reports.reduce((a, r) => a + (r.findings || 0), 0);
-  const deps = reports.reduce((a, r) => a + (r.dependencies || 0), 0);
-  const crit = reports.reduce((a, r) => a + (r.critical || 0), 0);
-  const high = reports.reduce((a, r) => a + (r.high || 0), 0);
-  const medium = reports.reduce((a, r) => a + (r.medium || 0), 0);
+  const reports = (Array.isArray(state.reports) ? state.reports : []).filter((r) => r && typeof r === 'object');
+  const findings = reports.reduce((a, r) => a + (Number(r.findings) || 0), 0);
+  const deps = reports.reduce((a, r) => a + (Number(r.dependencies) || 0), 0);
+  const crit = reports.reduce((a, r) => a + (Number(r.critical) || 0), 0);
+  const high = reports.reduce((a, r) => a + (Number(r.high) || 0), 0);
+  const medium = reports.reduce((a, r) => a + (Number(r.medium) || 0), 0);
   const latest = reports[0];
   const latestGate = latest ? gateOf(latest) : '—';
 
@@ -46,18 +46,18 @@ export function renderScOverview(state) {
     { key: 'CRITICAL', count: crit },
     { key: 'HIGH', count: high },
     { key: 'MEDIUM', count: medium },
-    { key: 'LOW', count: reports.reduce((a, r) => a + (r.low || 0), 0) },
-    { key: 'INFO', count: reports.reduce((a, r) => a + (r.info || 0), 0) },
+    { key: 'LOW', count: reports.reduce((a, r) => a + (Number(r.low) || 0), 0) },
+    { key: 'INFO', count: reports.reduce((a, r) => a + (Number(r.info) || 0), 0) },
   ].filter((x) => x.count);
 
   const recent = reports.slice(0, 8).map((r) => `<tr>
     <td class="ti"><span class="cell-truncate" title="${C.esc(r.name || r.repo || 'report')}">${C.esc(r.name || r.repo || 'report')}</span></td>
     <td class="dim"><span class="cell-truncate" title="${C.esc(r.repo || '')}">${C.esc(r.repo || '—')}</span></td>
-    <td class="num">${r.findings || 0}</td>
-    <td class="num">${r.dependencies || 0}</td>
+    <td class="num">${C.esc(Number(r.findings) || 0)}</td>
+    <td class="num">${C.esc(Number(r.dependencies) || 0)}</td>
     <td>${gateBadge(r)}</td>
     <td class="dim">${C.esc(r.created ? new Date(r.created).toLocaleDateString() : '—')}</td>
-    <td class="row-actions"><button type="button" class="btn" data-report-load="${r.id}">Open</button></td>
+    <td class="row-actions"><button type="button" class="btn" data-report-load="${C.esc(r.id)}">Open</button></td>
   </tr>`).join('');
 
   return `${pageHead}
@@ -76,11 +76,11 @@ export function renderScOverview(state) {
         <span>${C.esc(latest.repo || '')}${latest.created ? ' · ' + C.esc(new Date(latest.created).toLocaleString()) : ''}</span>
       </div>
       <div class="sc-gate-metrics">
-        <span><b>${latest.critical || 0}</b> critical</span>
-        <span><b>${latest.high || 0}</b> high</span>
-        <span><b>${latest.findings || 0}</b> findings</span>
+        <span><b>${Number(latest.critical) || 0}</b> critical</span>
+        <span><b>${Number(latest.high) || 0}</b> high</span>
+        <span><b>${Number(latest.findings) || 0}</b> findings</span>
       </div>
-      <button type="button" class="btn" data-report-load="${latest.id}">Open report</button>
+      <button type="button" class="btn" data-report-load="${C.esc(latest.id)}">Open report</button>
     </div>
 
     <div class="grid">

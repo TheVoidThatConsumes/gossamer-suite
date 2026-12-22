@@ -3,6 +3,10 @@
 Static assets for the **Gossamer Web** dashboard (dashboard.html + static/).
 Data-only package: no CLI, no dependencies, no suite members.
 
+Python floor: 3.9 for this assets-only package (the Python code is just
+`pathlib`), while the suite CLI requires 3.12+. Non-suite consumers such as
+Ocelli are not forced onto the CLI's floor.
+
 Web belongs to gossamer-suite. Other tools (e.g. Ocelli) depend on
 `gossamer-web` to serve the UI without installing the suite wrapper or tools.
 

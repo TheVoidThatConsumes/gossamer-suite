@@ -2,6 +2,9 @@ name: tokenwatch
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   tokenwatch:
     runs-on: ubuntu-latest
@@ -17,7 +20,13 @@ jobs:
           python-version: "3.12"
 
       - name: install tokenwatch
-        run: pip install tokenwatch-cli
+        # Bounded range mirrors pyproject.toml's tokenwatch extra instead of
+        # floating on latest.
+        run: pip install "tokenwatch-cli>=0.1,<1.0"
 
       - name: run tokenwatch
+        env:
+          # Empty when the secret is not configured (e.g. fork PRs); a signed
+          # baseline would otherwise be refused. The key is never printed.
+          TOKENWATCH_STATE_KEY: ${{ secrets.TOKENWATCH_STATE_KEY }}
         run: tokenwatch scan . --history

@@ -82,8 +82,9 @@ class TestRejection:
 
     def test_bad_severity_rejected(self):
         env = _tool_envelope(findings=[{"id": "PW-X-001", "severity": "NOT_REAL",
-                                        "category": "x", "title": "t", "location": "l"}])
-        assert validate_report(env, kind="tool")
+                                        "category": "pull-request-target", "title": "t", "location": "l"}])
+        errs = validate_report(env, kind="tool")
+        assert any("severity" in e for e in errs)
 
     def test_bad_timestamp_format_rejected(self):
         env = _tool_envelope(timestamp="not a date")
@@ -112,6 +113,46 @@ class TestKindDetection:
     def test_tool_detected(self):
         assert detect_schema_kind(_tool_envelope()) == "tool"
 
+    @pytest.mark.parametrize("value", [None, [], "x", 1])
+    def test_non_object_is_not_a_container_error(self, value):
+        """CORE-06: `"suite" in None` used to raise TypeError."""
+        assert detect_schema_kind(value) == "tool"
+        assert validate_report(value)  # clean error, no traceback
+
+
+class TestCategoryTaxonomy:
+    def test_unknown_category_rejected(self):
+        """CORE-07: a made-up slug used to validate as valid."""
+        env = _tool_envelope(findings=[{
+            "id": "PW-X-001", "severity": "INFO", "category": "totally-made-up-category",
+            "title": "t", "location": "l",
+        }])
+        errs = validate_report(env, kind="tool")
+        assert any("unknown category" in e for e in errs)
+
+    def test_taxonomy_is_extensible_via_the_json_file(self, tmp_path, monkeypatch):
+        """New slugs are added to schema/categories.json, not to code."""
+        import shutil
+        import gossamer.validate as val
+        for name in (val.TOOL_SCHEMA_FILE, val.AGGREGATE_SCHEMA_FILE):
+            shutil.copy(val.SCHEMA_DIR / name, tmp_path / name)
+        (tmp_path / "categories.json").write_text(json.dumps(
+            {"categories": [{"slug": "brand-new-tool-slug", "used_by": ["faketool"]}]}))
+        monkeypatch.setattr(val, "SCHEMA_DIR", tmp_path)
+        val._load_schema.cache_clear()
+        val._registry.cache_clear()
+        val.category_slugs.cache_clear()
+        try:
+            env = _tool_envelope(findings=[{
+                "id": "PW-X-001", "severity": "INFO", "category": "brand-new-tool-slug",
+                "title": "t", "location": "l",
+            }])
+            assert validate_report(env, kind="tool") == []
+        finally:
+            val._load_schema.cache_clear()
+            val._registry.cache_clear()
+            val.category_slugs.cache_clear()
+
 
 class TestValidateFile:
     def test_valid_file(self, tmp_path):
@@ -126,3 +167,34 @@ class TestValidateFile:
 
     def test_missing_file(self):
         assert "file not found" in validate_file("/nonexistent/report.json")[0]
+
+    def test_null_json_is_a_clean_error(self, tmp_path):
+        """CORE-06: null used to raise TypeError in detect_schema_kind."""
+        p = tmp_path / "null.json"
+        p.write_text("null")
+        errors = validate_file(str(p))
+        assert errors and "must be a JSON object" in errors[0]
+
+    def test_binary_file_is_a_clean_error(self, tmp_path):
+        """CORE-06: binary used to raise UnicodeDecodeError."""
+        p = tmp_path / "binary.json"
+        p.write_bytes(b"\xff\xfe\x00\x01")
+        errors = validate_file(str(p))
+        assert errors and "not UTF-8" in errors[0]
+
+    def test_directory_is_a_clean_error(self, tmp_path):
+        """CORE-06: a directory used to raise IsADirectoryError."""
+        errors = validate_file(str(tmp_path))
+        assert errors and "not a file" in errors[0]
+
+    def test_unreadable_file_is_a_clean_error(self, tmp_path):
+        p = tmp_path / "report.json"
+        p.write_text("{}")
+        p.chmod(0o000)
+        try:
+            errors = validate_file(str(p))
+        finally:
+            p.chmod(0o644)
+        # root can read anything; only assert the clean-error contract when
+        # the OS actually denies access.
+        assert errors == [] or "permission denied" in errors[0]

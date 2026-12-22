@@ -8,7 +8,7 @@ A collection of lightweight & composable supply chain security tools sharing a u
 
 | | |
 |---|---|
-| **Status** | Early — three suite members live, core CLI/schema/aggregate/validation in place |
+| **Status** | Early — four suite members live, core CLI/schema/aggregate/validation in place |
 | **License** | Apache 2.0 (code) · CC BY 4.0 (documentation) |
 | **Language** | Python 3.12+ |
 | **Maintainer** | David Obi ([@TheVoidThatConsumes](https://github.com/TheVoidThatConsumes)) |
@@ -42,7 +42,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 |---|---|
 | Single-file distribution | Each tool is droppable into any repository without installation, where its scope allows it |
 | Stdlib-first | External dependencies kept to the minimum required |
-| Exit-code driven | Every command exits non-zero on findings, for CI/CD gating |
+| Exit-code driven | Each tool exits non-zero on its own findings; `gossamer audit --gate` exits non-zero on findings at/above the threshold, non-scored findings, or tool errors |
 | Structured output | One consistent JSON schema across every tool |
 | Independent by default | No suite member requires another to function |
 
@@ -56,6 +56,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
 | Molt | Design phase | `molt-cli` | Configuration drift detection (canonicalization specs first: IAM JSON → Dockerfile → Kubernetes → nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
+| wyrm | Live | `wyrm` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
 | Web | Phases 1–2 done | `gossamer-web` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 
@@ -78,6 +79,8 @@ pip install gossamer-web        # or: pip install ./packages/gossamer-web
 
 `gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
 
+wyrm is host-dependent and excluded from `gossamer audit`; install it separately from its own repository and use the `gossamer wyrm ...` passthrough.
+
 **Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
 
 ---
@@ -86,11 +89,18 @@ pip install gossamer-web        # or: pip install ./packages/gossamer-web
 
 ```bash
 gossamer status                    # list installed suite members
-gossamer audit                     # run every installed tool, merge findings
+gossamer --version                 # CLI/suite version
+gossamer audit                     # run every installed tool, merge findings (advisory)
 gossamer audit --json              # emit one merged JSON report envelope
-gossamer audit --gate CRITICAL     # exit non-zero if any CRITICAL finding exists
+gossamer audit --gate CRITICAL     # exit non-zero on CRITICAL findings, non-scored findings, or tool errors
+gossamer audit --gate HIGH --require-tools   # also fail if no tool actually ran
 gossamer tokenwatch --history      # pass arguments through to an individual tool
+gossamer wyrm --help               # wyrm is passthrough-only (not part of repo audits)
 ```
+
+Without `--gate`, `gossamer audit` is advisory for findings (exit 0); tool
+errors still exit 1. `--allow-tool-errors` is the explicit opt-out for the
+gate's error check.
 
 CI gate pattern (checking the fail-closed gate yourself, e.g. without relying on the exit code):
 
@@ -101,6 +111,8 @@ gossamer audit --gate HIGH --json | jq -e '.summary.CRITICAL == 0 and (.summary.
 `--gate` itself already fails closed: any `non_scored` finding (coverage gap, declined manifest — a scope that was never meaningfully evaluated) fails the gate at any threshold.
 
 A tool that isn't installed is skipped, not treated as an error — `gossamer audit` runs against whatever subset of the suite is present.
+
+Accepted findings from tokenwatch's `.tokenwatch.baseline` stay visible in the report but never gate (they are excluded from the aggregate severity counts; see `DECISIONS.md`). The baseline accepts exact fingerprints only, with a reason and an expiry date.
 
 ---
 
@@ -134,6 +146,7 @@ Every tool emits findings in one shape:
 | `category` | string | Machine-readable slug, drawn from a shared taxonomy |
 | `location` | string | File, line, or step reference |
 | `non_scored` | bool | Optional. True when the severity is a schema-required placeholder rather than a real risk assessment (e.g. nothing was evaluated for this finding's scope). Fail-closed: any non-scored finding fails `gossamer audit --gate` regardless of threshold |
+| `accepted` | bool | Optional. True when a reviewed findings baseline (`.tokenwatch.baseline`) accepted this exact finding. Accepted findings stay visible at `INFO` but are excluded from the aggregate gate's severity counts, so they never gate; they cannot accept a coverage gap (see `DECISIONS.md`) |
 
 Each tool validates its own `--json` output against this schema in CI, so drift is caught before it reaches `gossamer audit` or Web.
 
@@ -155,6 +168,10 @@ VSac --digest, Web (backended)                   — optional, verified pull fro
 
 Every suite member versions independently. This repository's `pyproject.toml` pins compatible ranges per tool; a tool's breaking change is a pin update here, not a coordinated suite release.
 
+Report envelopes carry `schema_version: "1.0"`. Additive optional changes stay at 1.0; breaking changes bump it and require lockstep producer/consumer updates (see `DECISIONS.md`).
+
+Release steps (member tool releases, extras bumps, baseline refreshes, required credentials): see `RELEASING.md`.
+
 ---
 
 ## Repository structure
@@ -165,6 +182,7 @@ TheVoidThatConsumes/
 ├── pipewatch/              independent repo, own CI and releases
 ├── molt/                   independent repo, own CI and releases
 ├── vsac/                   independent repo, own CI and releases
+├── wyrm/                   independent repo, own CI and releases
 ├── gossamer-threat-feed/   independent repo, own release cadence
 └── gossamer-suite/         this repository — CLI, schema, Web
 ```
@@ -180,6 +198,7 @@ TheVoidThatConsumes/
 | gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
 | Molt | Design phase | Canonicalization specs (IAM JSON → Dockerfile → Kubernetes → nginx), then `baseline.py` |
 | VSac | Live (0.3.0) | Digest tier (KEV/OSSF correlation), then license compliance |
+| wyrm | Live | Publish its canonical category list and distribution name to the suite |
 | gossamer-threat-feed | Unstarted — last in build sequence | Signing pipeline and key distribution |
 | Web | Phases 1–2 done | Backended mode via `gossamer-threat-feed` |
 

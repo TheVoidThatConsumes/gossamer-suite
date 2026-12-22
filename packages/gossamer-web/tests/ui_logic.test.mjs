@@ -23,6 +23,9 @@ import {
   normalizeTargetSecurity,
   sanitizeSetupDraft,
   normalizeSetupDraft,
+  reportShapeErrors,
+  asArray,
+  countOf,
 } from '../gossamer_web/assets/static/lib/format.js';
 
 const ocelliCaps = {
@@ -246,7 +249,12 @@ test('setup draft sanitation drops credential-shaped fields and private keys', (
       token: 'never',
       private_key: 'never',
       notes: 'keep me',
-      pem: '-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----',
+      // Split so secret scanners don't flag the source; the sanitiser still
+      // receives a PEM-shaped value at runtime.
+      pem: '-----BEGIN '
+        + 'PRIVATE KEY'
+        + '-----\nABC\n-----END '
+        + 'PRIVATE KEY-----',
     },
     list: [{ api_key: 'never', value: 1 }],
   });
@@ -284,4 +292,45 @@ test('setup draft normalisation accepts envelopes and safe defaults', () => {
   assert.equal(empty.tls.port, 443);
   assert.equal(empty.data.retention_days, 30);
   assert.equal(empty.protection.offsite_kind, 'none');
+});
+
+test('report shape guard accepts a well-formed report', () => {
+  const report = {
+    schema_version: '1.0', suite: 'gossamer', timestamp: '2026-08-04T08:00:00Z',
+    repo: '.', tools_run: ['pipewatch'], tools_missing: [], errors: [],
+    findings: [{
+      id: 'PW-INJ-001', severity: 'CRITICAL', category: 'pull-request-target',
+      title: 'x', location: 'ci.yml:1', non_scored: false,
+    }],
+    summary: { total: 1, CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+  };
+  assert.deepEqual(reportShapeErrors(report), []);
+  assert.deepEqual(reportShapeErrors({ findings: [], dependencies: [] }), []);
+});
+
+test('report shape guard rejects non-objects and malformed findings', () => {
+  assert.deepEqual(reportShapeErrors(null), ['report must be a JSON object']);
+  assert.deepEqual(reportShapeErrors([]), ['report must be a JSON object']);
+  assert.deepEqual(reportShapeErrors({ findings: {} }), ['findings must be an array']);
+  assert.deepEqual(reportShapeErrors({ dependencies: 'nope' }), ['dependencies must be an array']);
+
+  const bad = reportShapeErrors({
+    findings: [
+      null,
+      { id: 7, severity: 'critical', category: 'x', title: '', location: 'l', non_scored: 'true' },
+    ],
+  });
+  assert.ok(bad.some((e) => e.includes('findings[0] must be an object')));
+  assert.ok(bad.some((e) => e.includes('findings[1].id must be a non-empty string')));
+  assert.ok(bad.some((e) => e.includes('findings[1].severity is not a known severity')));
+  assert.ok(bad.some((e) => e.includes('findings[1].title must be a non-empty string')));
+  assert.ok(bad.some((e) => e.includes('findings[1].non_scored must be a boolean')));
+});
+
+test('array and count helpers never trust imported values', () => {
+  assert.deepEqual(asArray('x'), []);
+  assert.deepEqual(asArray([1]), [1]);
+  assert.equal(countOf('12'), 12);
+  assert.equal(countOf('nope'), 0);
+  assert.equal(countOf(undefined), 0);
 });

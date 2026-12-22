@@ -7,13 +7,22 @@ name = "gossamer-web"
 version = "0.1.0"
 description = "Gossamer Web dashboard assets (owned by gossamer-suite; consumed by Ocelli)"
 readme = "README.md"
+# Assets-only package: the Python code is just pathlib, so keep the floor at
+# 3.9 for non-suite consumers (e.g. Ocelli). The suite CLI is 3.12+.
+# If runtime code ever needs 3.12 syntax, move both floors together.
 requires-python = ">=3.9"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 authors = [{ name = "TheVoidThatConsumes" }]
 classifiers = [
-    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
 ]
+
+[project.urls]
+Homepage = "https://github.com/TheVoidThatConsumes/gossamer-suite"
+Source = "https://github.com/TheVoidThatConsumes/gossamer-suite"
+"Bug Tracker" = "https://github.com/TheVoidThatConsumes/gossamer-suite/issues"
+Documentation = "https://github.com/TheVoidThatConsumes/gossamer-suite#readme"
 
 [tool.hatch.build.targets.wheel]
 packages = ["gossamer_web"]

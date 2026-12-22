@@ -35,3 +35,22 @@ def test_missing_tools_is_complement_of_installed():
     missing = {s.name for s in missing_tools()}
     assert installed | missing == set(REGISTRY)
     assert installed & missing == set()
+
+
+def test_repo_audit_defaults_true_and_wyrm_is_excluded():
+    """CORE-12: wyrm's findings describe the host's wireless environment,
+    not the repo under audit, so it must not poison a repo self-audit. It
+    stays in the registry (status + `gossamer wyrm` passthrough)."""
+    assert REGISTRY["wyrm"].repo_audit is False
+    for name, spec in REGISTRY.items():
+        if name != "wyrm":
+            assert spec.repo_audit is True, name
+
+
+def test_wyrm_categories_are_in_the_shared_taxonomy():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    cats = json.loads((root / "schema" / "categories.json").read_text())["categories"]
+    used_by_wyrm = [c["slug"] for c in cats if "wyrm" in c.get("used_by", [])]
+    assert "coverage-gap" in used_by_wyrm

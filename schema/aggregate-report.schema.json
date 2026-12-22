@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/TheVoidThatConsumes/gossamer-suite/schema/aggregate-report.schema.json",
   "title": "Gossamer Aggregate Report",
-  "description": "The merged, suite-level report shape emitted by `gossamer audit --json` / aggregate.py. This is NOT the same shape as finding-envelope.schema.json, which describes a single tool's own standalone --json output before aggregate() merges it. Only `gossamer audit` emits this shape; Web (dashboard.html) validates incoming reports against this schema, not finding-envelope.schema.json.",
+  "description": "The merged, suite-level report shape emitted by `gossamer audit --json` / aggregate.py. This is NOT the same shape as finding-envelope.schema.json, which describes a single tool's own standalone --json output before aggregate() merges it. Only `gossamer audit` emits this shape. Web applies a minimal client-side shape guard to imported reports (not a full schema validator); `gossamer validate-schema --kind aggregate` is the authoritative validator for this schema.",
   "type": "object",
   "required": [
     "schema_version",
@@ -34,7 +34,7 @@
     },
     "repo": {
       "type": "string",
-      "description": "Path or identifier of the scanned repository."
+      "description": "Absolute, normalized path of the scanned repository (aggregate.py resolves the --repo argument with os.path.abspath before recording it)."
     },
     "tools_run": {
       "type": "array",

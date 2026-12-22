@@ -18,7 +18,7 @@ import { renderScOverview } from './views/sc_overview.js';
 import { renderNetwork } from './views/network.js';
 import { renderDependencies } from './views/dependencies.js';
 import * as C from './components.js';
-import { summarizeEvent, flattenEventData } from './lib/format.js';
+import { summarizeEvent, flattenEventData, reportShapeErrors } from './lib/format.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1619,11 +1619,26 @@ function onClick(e) {
 
 function norm(o) { return Array.isArray(o) ? { findings: o } : o; }
 
+// Minimal shape guard for user-imported reports: refuse obviously-malformed
+// input before it reaches a renderer. Full schema validation belongs to
+// `gossamer validate-schema --kind aggregate` and the server that stores
+// reports; this only prevents crashes/injection from a bad upload.
+function guardImportedReport(o) {
+  const candidates = Array.isArray(o)
+    ? (o.length && o.every((x) => x && typeof x === 'object' && Array.isArray(x.findings)) ? o : [{ findings: o }])
+    : [o];
+  for (const candidate of candidates) {
+    const errs = reportShapeErrors(candidate);
+    if (errs.length) throw new Error(`${errs[0]}${errs.length > 1 ? ` (+${errs.length - 1} more)` : ''}`);
+  }
+}
+
 function onFile(e) {
   const files = [...e.target.files]; if (!files.length) return;
   Promise.all(files.map((f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsText(f); })))
     .then((texts) => {
       const objs = texts.map((t) => JSON.parse(t));
+      objs.forEach(guardImportedReport);
       const o = objs.length === 1 ? objs[0] : objs;
       let findings = [];
       if (Array.isArray(o) && o.length && o[0].findings) o.forEach((r) => findings.push(...(r.findings || [])));

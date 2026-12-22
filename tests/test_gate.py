@@ -8,11 +8,16 @@ import pytest
 from gossamer.aggregate import SEVERITIES, gate_passed
 
 
-def _report(severity_counts=None, non_scored_count=0):
+def _report(severity_counts=None, non_scored_count=0, errors=None, tools_run=None):
     counts = {s: 0 for s in SEVERITIES}
     counts.update(severity_counts or {})
     counts["total"] = sum(counts[s] for s in SEVERITIES)
-    return {"summary": {"non_scored_count": non_scored_count, **counts}}
+    report = {"summary": {"non_scored_count": non_scored_count, **counts}}
+    if errors is not None:
+        report["errors"] = errors
+    if tools_run is not None:
+        report["tools_run"] = tools_run
+    return report
 
 
 def test_clean_report_passes_at_every_threshold():
@@ -57,3 +62,41 @@ def test_non_scored_count_zero_missing_key_ok():
 def test_severity_and_non_scored_both_fail():
     report = _report({"HIGH": 1}, non_scored_count=2)
     assert gate_passed(report, "HIGH") is False
+
+
+def test_tool_errors_block_the_gate_by_default():
+    """CORE-01: a crashed/timed-out tool means the audit is incomplete; a
+    clean-looking summary must not pass the gate."""
+    report = _report(errors=[{"tool": "wyrm", "reason": "timed out"}])
+    assert gate_passed(report, "CRITICAL") is False
+
+
+def test_allow_tool_errors_is_the_explicit_opt_out():
+    report = _report(errors=[{"tool": "wyrm", "reason": "timed out"}])
+    assert gate_passed(report, "CRITICAL", allow_tool_errors=True) is True
+
+
+def test_allow_tool_errors_does_not_waive_non_scored():
+    """The opt-out is scoped to tool errors only -- non-scored findings stay
+    fail-closed."""
+    report = _report(non_scored_count=1, errors=[{"tool": "wyrm", "reason": "boom"}])
+    assert gate_passed(report, "CRITICAL", allow_tool_errors=True) is False
+
+
+def test_require_tools_rejects_an_empty_audit():
+    """CORE-24: zero tools ran is not a clean audit."""
+    report = _report(tools_run=[])
+    assert gate_passed(report, "HIGH") is True  # graceful default
+    assert gate_passed(report, "HIGH", require_tools=True) is False
+
+
+def test_require_tools_accepts_a_real_run():
+    report = _report(tools_run=["tokenwatch"])
+    assert gate_passed(report, "HIGH", require_tools=True) is True
+
+
+def test_missing_summary_fails_closed():
+    """A malformed report must never look clean just because there is no
+    summary to check."""
+    assert gate_passed({"tools_run": ["tokenwatch"]}, "HIGH") is False
+    assert gate_passed({"summary": "nope"}, "HIGH") is False

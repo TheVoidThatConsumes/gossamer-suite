@@ -185,6 +185,46 @@ def test_dashboard_has_live_region_and_dialog_root():
     assert 'id="dialogRoot"' in html
 
 
+def test_supply_chain_views_escape_server_values():
+    supply = (STATIC / "views" / "supply.js").read_text()
+    reports = (STATIC / "views" / "reports.js").read_text()
+    overview = (STATIC / "views" / "sc_overview.js").read_text()
+    dependencies = (STATIC / "views" / "dependencies.js").read_text()
+
+    # Server/imported values must never be interpolated raw into attributes.
+    assert 'data-report-load="${r.id}"' not in supply
+    assert 'data-report-load="${C.esc(r.id)}"' in supply
+    assert 'data-report-load="${r.id}"' not in reports
+    assert 'data-report-del="${r.id}"' not in reports
+    assert 'data-report-load="${C.esc(r.id)}"' in reports
+    assert 'data-report-del="${C.esc(r.id)}"' in reports
+    assert 'data-report-load="${latest.id}"' not in overview
+    assert 'data-report-load="${C.esc(latest.id)}"' in overview
+    assert '<option value="${r.id}"' not in dependencies
+    assert '<option value="${C.esc(r.id)}"' in dependencies
+    # CORE-26: SBOM-diff fields are server data too.
+    assert "${x.direction}" not in dependencies
+    assert "${C.esc(x.direction)}" in dependencies
+
+
+def test_supply_chain_views_guard_non_array_findings_and_numeric_ids():
+    supply = (STATIC / "views" / "supply.js").read_text()
+    dependencies = (STATIC / "views" / "dependencies.js").read_text()
+    # A numeric finding id used to crash supply.js on `.split`.
+    assert "String(f.id" in supply
+    assert "Array.isArray(rep.findings)" in supply
+    assert "Array.isArray(rep.findings)" in dependencies
+    assert "Array.isArray(rep.dependencies)" in dependencies
+    assert "String(d.name || d.package" in dependencies
+
+
+def test_import_shape_guard_is_wired_before_loading():
+    main = (STATIC / "main.js").read_text()
+    assert "reportShapeErrors" in main
+    assert "guardImportedReport" in main
+    assert main.index("objs.forEach(guardImportedReport)") < main.index("window.GossamerWeb.load")
+
+
 def test_no_external_runtime_dependencies():
     """The suite is fully offline: no CDN scripts, fonts, styles, or fetches."""
     allowed = re.compile(r"^https?://www\.w3\.org/")

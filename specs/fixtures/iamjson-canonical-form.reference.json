@@ -1,0 +1,34 @@
+{
+  "description": "Reference vectors for specs/iamjson-canonical-form.md. Exercised by tests/test_specs.py.",
+  "vector": {
+    "input": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AllowS3Read",
+          "Effect": "Allow",
+          "Action": ["s3:GetObject", "s3:ListBucket"],
+          "Resource": "*",
+          "Principal": {
+            "AWS": "arn:aws:iam::123456789012:root"
+          }
+        }
+      ]
+    },
+    "canonical": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::123456789012:root\"},\"Resource\":\"*\",\"Sid\":\"AllowS3Read\"}],\"Version\":\"2012-10-17\"}",
+    "sha256": "701a6d81f55e3ac241f9693a0cc3b24571a78769add84edeaeeed6cb167371cd"
+  },
+  "numeric_equivalence": {
+    "note": "Equal JSON numbers serialize identically per RFC 8785 (spec section 5).",
+    "pairs": [
+      { "values": [1, 1.0], "canonical": "1" },
+      { "values": [100, 1e2], "canonical": "100" },
+      { "values": [-0.0], "canonical": "0" }
+    ]
+  },
+  "unicode_serialization": {
+    "note": "Non-ASCII is emitted literally; only JSON-required escapes are used (spec section 3).",
+    "input": { "a": "é", "b": "\u0001" },
+    "canonical": "{\"a\":\"é\",\"b\":\"\\u0001\"}"
+  }
+}
