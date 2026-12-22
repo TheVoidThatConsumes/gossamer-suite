@@ -1,6 +1,6 @@
 [project]
 name = "gossamer-suite"
-version = "0.2.0"
+version = "0.2.1"
 description = "The Unified CLI for the Gossamer Supply Chain Security Suite."
 readme = "README.md"
 requires-python = ">=3.12"
