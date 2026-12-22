@@ -198,7 +198,7 @@ TheVoidThatConsumes/
 | gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
 | Molt | Design phase | Canonicalization specs (IAM JSON → Dockerfile → Kubernetes → nginx), then `baseline.py` |
 | VSac | Live (0.3.0) | Digest tier (KEV/OSSF correlation), then license compliance |
-| wyrm | Live | Publish its canonical category list and distribution name to the suite |
+| wyrm | Live (0.5.0) | Re-validate against each signed wyrm release; categories are published |
 | gossamer-threat-feed | Unstarted — last in build sequence | Signing pipeline and key distribution |
 | Web | Phases 1–2 done | Backended mode via `gossamer-threat-feed` |
 

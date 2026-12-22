@@ -157,9 +157,9 @@ consumers such as the Web dashboard's `JSON.parse`.
 ## Attribution and repository identity
 
 - Errors and warnings are attributed by the **registry spec name**, never a
-  tool's self-reported `tool` field (that field is spoofable, and wyrm
-  reports `wyrmwood`). Envelope validation still requires `tool` to be a
-  string.
+  tool's self-reported `tool` field (that field is spoofable; wyrm reported
+  `wyrmwood` before 0.5.0 and reports `wyrm` since). Envelope validation
+  still requires `tool` to be a string.
 - `repo` in the aggregate report is the **absolute** normalized path
   (`os.path.abspath`), not whatever relative spelling was passed on the
   command line, so reports from different working directories identify the
