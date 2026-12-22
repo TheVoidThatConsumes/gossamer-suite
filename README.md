@@ -150,6 +150,8 @@ Every tool emits findings in one shape:
 
 Each tool validates its own `--json` output against this schema in CI, so drift is caught before it reaches `gossamer audit` or Web.
 
+Member repos keep a hermetic copy of the schema for their contract tests. To use this checkout (or an installed suite) instead, set `GOSSAMER_SCHEMA_DIR` to a directory containing `finding-envelope.schema.json` and `categories.json` (pipewatch and VSac honor it). Refresh a vendored copy with `gossamer export-schema --dest <dir>`; the copies are drift-tested against this repository when it is present.
+
 ---
 
 ## Architecture

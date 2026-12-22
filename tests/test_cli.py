@@ -210,3 +210,26 @@ class TestMainWiring:
                             lambda name, extra: seen.update(name=name, extra=extra) or 5)
         assert cli.main() == 5
         assert seen == {"name": "faketool", "extra": ["--own-flag"]}
+
+
+class TestCmdExportSchema:
+    def test_exports_the_canonical_schemas(self, tmp_path, capsys):
+        from gossamer.validate import SCHEMA_DIR
+        dest = tmp_path / "schema"
+        assert cli.cmd_export_schema(Namespace(dest=str(dest))) == 0
+        for name in ("finding-envelope.schema.json",
+                     "aggregate-report.schema.json", "categories.json"):
+            assert (dest / name).read_bytes() == (SCHEMA_DIR / name).read_bytes()
+        assert "exported categories.json" in capsys.readouterr().out
+
+    def test_unwritable_destination_exits_2(self, tmp_path, capsys):
+        blocker = tmp_path / "file"
+        blocker.write_text("x")
+        assert cli.cmd_export_schema(Namespace(dest=str(blocker / "sub"))) == 2
+        assert "cannot create" in capsys.readouterr().err
+
+    def test_wired_through_main(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(sys, "argv",
+                            ["gossamer", "export-schema", "--dest", str(tmp_path / "out")])
+        assert cli.main() == 0
+        assert (tmp_path / "out" / "finding-envelope.schema.json").is_file()

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .aggregate import aggregate, gate_passed, SEVERITIES, DEFAULT_TIMEOUT
 from .registry import REGISTRY, installed_tools, missing_tools
-from .validate import validate_file, detect_schema_kind
+from .validate import validate_file, detect_schema_kind, SCHEMA_DIR
 from . import __version__
 
 
@@ -130,6 +130,31 @@ def _print_human(report: dict) -> None:
         print(f"  ! {w}", file=sys.stderr)
 
 
+def cmd_export_schema(args) -> int:
+    """Copy the canonical schemas for member repos' contract tests.
+
+    Member test suites keep a vendored copy so they stay hermetic; this is
+    the one command that refreshes it from the source of truth. Their tests
+    also honor GOSSAMER_SCHEMA_DIR to use a checkout instead of the copy.
+    """
+    dest = Path(args.dest)
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"error: cannot create {dest}: {exc}", file=sys.stderr)
+        return 2
+    for name in ("finding-envelope.schema.json", "aggregate-report.schema.json",
+                 "categories.json"):
+        source = SCHEMA_DIR / name
+        try:
+            (dest / name).write_bytes(source.read_bytes())
+        except OSError as exc:
+            print(f"error: cannot export {name}: {exc}", file=sys.stderr)
+            return 2
+        print(f"exported {name}")
+    return 0
+
+
 def main() -> int:
     # Passthrough tools (tokenwatch, pipewatch, ...) are dispatched before
     # argparse ever sees them, since their own flags shouldn't have to be
@@ -169,6 +194,13 @@ def main() -> int:
              "audit --json` output (aggregate-report.schema.json). Default: auto-detect."
     )
     p_val.set_defaults(func=cmd_validate_schema)
+
+    p_exp = sub.add_parser(
+        "export-schema",
+        help="copy the canonical schemas into a directory (member-repo contract tests)")
+    p_exp.add_argument("--dest", required=True, metavar="DIR",
+                       help="destination directory (created if missing)")
+    p_exp.set_defaults(func=cmd_export_schema)
 
     args = parser.parse_args()
 
