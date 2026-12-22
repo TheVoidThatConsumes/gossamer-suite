@@ -119,6 +119,28 @@ Record the verified SHA-256 values here (they are also on PyPI's file page):
 | 0.2.3 | gossamer_suite-0.2.3-py3-none-any.whl | `93952abb76cfe66d275d78801ab8b205ec2e1603645b398d729b051328ef49ba` | 2026-12-22 |
 | 0.2.3 | gossamer_suite-0.2.3.tar.gz | `159e9c7c45b510c8fcbd2ab2d7c87abdc09cf51c225e0def50b96bde6adca26b` | 2026-12-22 |
 
+## 9. Dependabot updates
+
+Dependabot runs monthly (`pip` and `github-actions`, see
+`.github/dependabot.yml`). The two kinds have different lifecycles:
+
+- **pip PRs** are ordinary review-and-merge: they do not touch workflows.
+- **github-actions PRs** bump a pinned SHA, which changes step fingerprints.
+  The `self-audit` job on that PR is therefore red **by design** (the gate is
+  working, not broken). Merge it deliberately (admin bypass is allowed), then
+  in the same maintenance window:
+  1. `pipewatch baseline --repo .` and re-sign
+     `.pipewatch_baseline.sig` (section 5).
+  2. `tokenwatch scan . --history --json`; refresh `.tokenwatch.baseline` if
+     fingerprints changed (section 6).
+  3. Re-run `gossamer audit --gate HIGH --require-tools` and confirm green.
+
+For the member repos the same rule applies: a workflow edit invalidates
+tokenwatch's `.tokenwatch_state` (run `tokenwatch init --force` after merge
+and commit the refreshed state) and pipewatch's baseline (re-run
+`pipewatch baseline` with the HMAC key). Batch these merges instead of
+merging them one at a time.
+
 ## Trust model
 
 - `.tokenwatch.baseline` and `.pipewatch_baseline` are ordinary repository
