@@ -213,14 +213,13 @@ when `TOKENWATCH_STATE_KEY` is set, an HMAC inside the document too.
 expiry, so a stale acceptance fails CI instead of silently no longer
 matching.
 
-In CI, the self-audit job signs the checked-out baseline when the
-`TOKENWATCH_STATE_KEY` repository secret is available, and otherwise
-proceeds unsigned with tokenwatch's warning visible. The key is never
-printed. CI-side signing is not tamper-evidence -- it signs whatever entries
-are checked out -- so the durable trust path is a maintainer-signed baseline
-committed from a machine holding the key. Configure the secret in GitHub:
-Settings -> Secrets and variables -> Actions -> New repository secret.
-Release and refresh steps: `RELEASING.md`.
+CI verifies, it never signs: the Ed25519 signature covers the exact
+committed bytes, so a CI-side rewrite (the old HMAC re-signing step) would
+make the in-tool check refuse the baseline. The durable trust path is a
+maintainer-signed baseline committed from a machine holding the key.
+`TOKENWATCH_STATE_KEY` may still be configured as a repository secret for
+legacy HMAC verification (Settings -> Secrets and variables -> Actions);
+it is never printed. Release and refresh steps: `RELEASING.md`.
 
 ## Self-audit preconditions (CI)
 

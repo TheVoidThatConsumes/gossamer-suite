@@ -154,14 +154,11 @@ def test_ed25519_baseline_signatures_exist_and_verify():
         assert done.returncode == 0, done.stderr.decode(errors="replace")
 
 
-def test_ci_verifies_the_ed25519_baselines_before_hmac_signing():
+def test_ci_verifies_the_ed25519_baselines():
     text = _workflow("suite.yml")
     assert "verify the Ed25519 baseline signatures" in text
     assert "ssh-keygen -Y verify" in text
     assert "-n file -s \"$f.sig\"" in text
-    # The HMAC signing step rewrites .tokenwatch.baseline in the runner, so
-    # the committed Ed25519 signature must be verified before it.
-    assert text.index("ssh-keygen -Y verify") < text.index("sign_file('.tokenwatch.baseline')")
 
 
 def test_tokenwatch_baseline_is_present_and_verified_by_ci():
@@ -183,16 +180,18 @@ def test_ci_has_a_real_tokenwatch_baseline_integration_guard():
     assert "unaccepted HIGH/CRITICAL" in text
 
 
-def test_ci_signs_tokenwatch_baseline_only_when_key_is_configured():
-    """Signing is conditional on the secret and the key is never printed."""
+def test_ci_never_rewrites_the_signed_baselines():
+    """The Ed25519 signature covers the committed bytes: a CI-side rewrite
+    (e.g. HMAC re-signing) would make the in-tool check refuse the baseline.
+    The workflow verifies, it never signs."""
     text = _workflow("suite.yml")
-    assert "TOKENWATCH_STATE_KEY: ${{ secrets.TOKENWATCH_STATE_KEY }}" in text
-    assert 'if [ -n "${TOKENWATCH_STATE_KEY:-}" ]' in text
-    assert "sign_file('.tokenwatch.baseline')" in text
-    # Never echo or trace the key.
+    assert "sign_file('.tokenwatch.baseline')" not in text
+    # No key is echoed or traced.
     assert "echo $TOKENWATCH_STATE_KEY" not in text
     assert 'echo "$TOKENWATCH_STATE_KEY"' not in text
     assert re.search(r"^\s*set -x", text, re.M) is None
+    # The Ed25519 verification runs before the audit.
+    assert text.index("ssh-keygen -Y verify") < text.index("gossamer audit --repo .")
 
 
 def test_release_runbook_covers_the_residual_steps():

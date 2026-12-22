@@ -92,21 +92,6 @@ jobs:
         # produces gate-blocking non-scored coverage gaps, so refresh first;
         # a refresh failure fails this job instead of silently passing.
         run: vsac refresh .
-      - name: sign the tokenwatch baseline (only when the key is configured)
-        # Never prints the key (no echo, no `set -x`). CI-side signing only
-        # removes tokenwatch's "unsigned" warning: it signs whatever entries
-        # are checked out, so it is NOT tamper-evidence. The durable trust
-        # path is a maintainer-signed baseline committed from a machine that
-        # holds the key (see DECISIONS.md / RELEASING.md).
-        env:
-          TOKENWATCH_STATE_KEY: ${{ secrets.TOKENWATCH_STATE_KEY }}
-        run: |
-          if [ -n "${TOKENWATCH_STATE_KEY:-}" ]; then
-            python -c "from tokenwatch.baseline import sign_file; sign_file('.tokenwatch.baseline')"
-            echo "tokenwatch baseline signed for this run"
-          else
-            echo "::warning::TOKENWATCH_STATE_KEY is not configured; continuing with an unsigned baseline (tokenwatch will warn)."
-          fi
       - name: tokenwatch baseline is effective (integration guard)
         # Authoritative check with the real installed tokenwatch: the unit
         # test mirrors the fingerprint algorithm, this proves the committed

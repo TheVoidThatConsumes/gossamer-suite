@@ -88,9 +88,9 @@ only if you want to commit a signed baseline.
 **CREDENTIALS:** repository admin to set secrets (Settings -> Secrets and
 variables -> Actions -> New repository secret).
 
-- Configure `TOKENWATCH_STATE_KEY` so CI can verify/sign the tokenwatch
-  baseline. Without it the job still runs with an unsigned baseline and
-  tokenwatch's visible warning.
+- `TOKENWATCH_STATE_KEY` is optional legacy HMAC support: CI verifies
+  baselines, it never re-signs them (a rewrite would invalidate the Ed25519
+  signature that CI checks first).
 - Optionally configure `PIPEWATCH_HMAC_KEY` if the pipewatch baseline is
   signed and CI should verify it.
 - Push and confirm the `suite` workflow's self-audit job passes:
