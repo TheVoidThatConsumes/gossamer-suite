@@ -97,6 +97,28 @@ variables -> Actions -> New repository secret).
   `gossamer audit --gate HIGH --require-tools` is green, and
   `gossamer validate-schema --kind aggregate` accepts its output.
 
+## 8. Verify the release provenance (PEP 740)
+
+Every tag-triggered release publishes with Trusted Publishing, so PyPI
+records an attestation per artifact. Verify it (no credentials needed):
+
+```bash
+pip install pypi-attestations
+python -m pypi_attestations verify pypi \
+  --repository https://github.com/TheVoidThatConsumes/gossamer-suite \
+  pypi:gossamer_suite-<version>-py3-none-any.whl
+python -m pypi_attestations verify pypi \
+  --repository https://github.com/TheVoidThatConsumes/gossamer-suite \
+  pypi:gossamer_suite-<version>.tar.gz
+```
+
+Record the verified SHA-256 values here (they are also on PyPI's file page):
+
+| Version | Artifact | SHA-256 | Verified |
+|---|---|---|---|
+| 0.2.3 | gossamer_suite-0.2.3-py3-none-any.whl | `93952abb76cfe66d275d78801ab8b205ec2e1603645b398d729b051328ef49ba` | 2026-12-22 |
+| 0.2.3 | gossamer_suite-0.2.3.tar.gz | `159e9c7c45b510c8fcbd2ab2d7c87abdc09cf51c225e0def50b96bde6adca26b` | 2026-12-22 |
+
 ## Trust model
 
 - `.tokenwatch.baseline` and `.pipewatch_baseline` are ordinary repository
@@ -110,5 +132,8 @@ variables -> Actions -> New repository secret).
   integrity signal: the private key stays with its holder on the signing
   drive, CI only ever sees the public `allowed_signers`. HMAC remains for
   automation (workflow state) and legacy verification until TW-I7/PW-I9.
+- Release signing key (Ed25519): `SHA256:MJWreWkvwq4kI8NYk77Ncmj8d4V3IessVIWs35512wU`.
+  Signed tags and baseline signatures verify against
+  `.github/allowed_signers` (`git tag -v`, `ssh-keygen -Y verify`).
 - Keys are never printed: no `echo`, no `set -x`, no logging of secret env
   vars.
