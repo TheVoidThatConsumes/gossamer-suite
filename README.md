@@ -56,7 +56,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
 | Molt | Design phase | `molt-cli` | Configuration drift detection (canonicalization specs first: IAM JSON → Dockerfile → Kubernetes → nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
-| wyrm | Live | `wyrm` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
+| wyrm | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
 | Web | Phases 1–2 done | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 

@@ -205,8 +205,10 @@ still counts every merged finding. `non_scored_count` counts every finding,
 accepted or not -- a coverage gap is never suppressible, so acceptance
 cannot mask it.
 
-The baseline is unsigned unless `TOKENWATCH_STATE_KEY` is set, so it is
-attacker-writable: treat changes to it as security-relevant review.
+The baseline is attacker-writable (it is an ordinary repo file): treat
+changes to it as security-relevant review. It carries a detached Ed25519
+signature (`.tokenwatch.baseline.sig`, see "Baseline trust" below) and,
+when `TOKENWATCH_STATE_KEY` is set, an HMAC inside the document too.
 `tests/test_baseline.py` re-derives the live blob fingerprint and checks the
 expiry, so a stale acceptance fails CI instead of silently no longer
 matching.
@@ -227,12 +229,14 @@ The suite CI self-audit keeps the gate at `--gate HIGH` with no
 
 - `.pipewatch_baseline` is committed, and CI only verifies that it parses and
   names an existing commit. It is never regenerated in the same checkout --
-  that made drift detection vacuous. The file is an unsigned plain-text
-  commit SHA today: anyone who can write the repo can edit it, so treat it as
-  reviewed code; set `PIPEWATCH_HMAC_KEY` to sign it. When an intentional
-  pipeline change trips `workflow-step-tampering`, review the diff, merge,
-  then run `pipewatch baseline` on the merged commit and commit the refreshed
-  file in a follow-up (with no pipeline edits in it, that follow-up is green).
+  that made drift detection vacuous. It carries a detached Ed25519 signature
+  (`.pipewatch_baseline.sig`, see "Baseline trust" below); set
+  `PIPEWATCH_HMAC_KEY` to sign the document itself too. When an intentional
+  pipeline change trips `workflow-step-tampering` (including a Dependabot
+  bump of a pinned action SHA), review the diff, merge, then run
+  `pipewatch baseline` on the merged commit and commit the refreshed file in
+  a follow-up (with no pipeline edits in it, that follow-up is green).
+  Lifecycle: `RELEASING.md` section 9.
 - The job runs `vsac refresh .` before the audit. The audit itself stays
   offline; refresh is the one explicit network step, and a refresh failure
   fails the job. Without it, an empty cache produces non-scored coverage gaps
@@ -243,6 +247,28 @@ The suite CI self-audit keeps the gate at `--gate HIGH` with no
   c58d8e0. Removing that requires a history rewrite (e.g. a squash before
   merge); until then the historical finding blocks the gate by design rather
   than being permanently ignored.
+
+## Baseline trust (Ed25519 primary, HMAC legacy)
+
+Baselines are reviewed allowlists, and anyone who can write the repo can edit
+them. The integrity signal is layered:
+
+- **Ed25519 detached signatures are primary.** `.pipewatch_baseline.sig` and
+  `.tokenwatch.baseline.sig` are OpenSSH signatures over the exact committed
+  file bytes, verified in CI (`ssh-keygen -Y verify`) against the committed
+  `.github/allowed_signers` (namespace `file`) *before* any HMAC signing step
+  can rewrite the files. The private keys live on the signing drive and are
+  unlocked by their holder; CI only ever sees public keys.
+- **HMAC stays for automation and legacy verification.** `TOKENWATCH_STATE_KEY`
+  (baseline document + workflow state) and `PIPEWATCH_HMAC_KEY` (baseline
+  document) are symmetric and can be recomputed by anyone holding them, so
+  they are weaker evidence than the Ed25519 signature. In-tool Ed25519
+  verification is roadmap (TW-I7/PW-I9); until it lands, the CI-side check is
+  the Ed25519 gate.
+- **Git tags use the same keys** in the `git` namespace (`git tag -s`,
+  `gpg.format=ssh`), verified with `git tag -v` against `allowed_signers`.
+- Rotating or losing a key is a deliberate maintainer action; nothing depends
+  on a key being available to CI for verification.
 
 ## gossamer-web Python floor
 
