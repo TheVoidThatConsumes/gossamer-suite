@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "gossamer-web"
+name = "gossamer-web-ui"
 version = "0.1.0"
 description = "Gossamer Web dashboard assets (owned by gossamer-suite; consumed by Ocelli)"
 readme = "README.md"

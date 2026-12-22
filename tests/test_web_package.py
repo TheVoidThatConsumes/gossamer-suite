@@ -1,4 +1,4 @@
-"""The `gossamer-web` package ships the Web assets and nothing else."""
+"""The `gossamer-web-ui` package ships the Web assets and nothing else."""
 from __future__ import annotations
 
 import json
@@ -52,6 +52,6 @@ def test_worldgeo_is_valid_geometry():
 
 def test_package_is_assets_only():
     meta = tomllib.loads((PKG / "pyproject.toml").read_text())["project"]
-    assert meta["name"] == "gossamer-web"
+    assert meta["name"] == "gossamer-web-ui"
     assert "dependencies" not in meta
     assert "scripts" not in meta

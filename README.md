@@ -58,10 +58,10 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
 | wyrm | Live | `wyrm` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
-| Web | Phases 1–2 done | `gossamer-web` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
+| Web | Phases 1–2 done | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 
 Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and Web
-(published as the assets-only `gossamer-web` package).
+(published as the assets-only `gossamer-web-ui` package).
 
 ---
 
@@ -74,7 +74,7 @@ pip install vsac
 pip install gossamer-suite[tokenwatch,pipewatch,vsac]
 
 # The Web dashboard assets, separately (no suite CLI or tools pulled in)
-pip install gossamer-web        # or: pip install ./packages/gossamer-web
+pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
 ```
 
 `gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
