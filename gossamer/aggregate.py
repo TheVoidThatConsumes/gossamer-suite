@@ -187,8 +187,8 @@ def aggregate(repo: str = ".", timeout: float = DEFAULT_TIMEOUT) -> dict:
 
     for spec, report in reports:
         # Attribution is registry-owned: a tool's self-reported `tool` field
-        # is spoofable (and wyrm reports "wyrmwood"), so never trust it for
-        # errors or warnings.
+        # is spoofable (wyrm reported "wyrmwood" before 0.5.0), so never
+        # trust it for errors or warnings.
         tool_name = spec.name
         if not isinstance(report, dict):
             errors.append({"tool": tool_name,
