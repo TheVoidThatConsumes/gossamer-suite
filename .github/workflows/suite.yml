@@ -1,6 +1,10 @@
 name: suite
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 1 * *"   # monthly self-audit
 
 # Least privilege: this workflow only reads the repo.
 permissions:
