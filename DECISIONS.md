@@ -79,9 +79,9 @@ so both single-tool and aggregate reports can carry it without needing two separ
 
 ## Addendum (Aug 19 2026) — `non_scored` is now emitted by real tools
 
-The mechanism above is no longer latent: as of this date, two suite
-members emit `non_scored: true` on their non-severity-scale findings,
-closing the "never-evaluated repo passes the gate" bug with real traffic:
+The mechanism above is no longer latent: three suite members emit
+`non_scored: true` on their non-severity-scale findings, closing the
+"never-evaluated repo passes the gate" bug with real traffic:
 
 - **VSac**: `coverage-gap` findings always carry `non_scored: true`; a
   declined-manifest `lookup-error` (the synthetic finding from
@@ -92,9 +92,12 @@ closing the "never-evaluated repo passes the gate" bug with real traffic:
 - **pipewatch**: the baseline-missing path (previously a bare stderr
   string under `--json`) now emits a coverage-gap envelope
   (`PW-GAP-001`, non_scored, exit 1) — see pipewatch's Addendum 4.
-
-tokenwatch still has no non-severity-scale category and never sets the
-field, unchanged from the "Not in scope" note above.
+- **tokenwatch** (update Dec 22 2026): every `scan-coverage-gap` finding
+  carries `non_scored: true` (shallow clone, history timeout,
+  commit-listing failure, unreadable/oversized blob, ignore-hidden
+  history). The earlier note that tokenwatch "never sets the field" is
+  superseded; no schema change was needed (`non_scored` was already
+  optional and `non_scored_count` is in `$defs.summary`).
 
 ---
 
