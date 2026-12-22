@@ -70,6 +70,19 @@ jobs:
           subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], check=True)
           print(f"pipewatch baseline: {commit}")
           PY
+      - name: verify the Ed25519 baseline signatures
+        # Trust anchor: the committed .github/allowed_signers (namespace
+        # "file"). These detached signatures are the durable Ed25519 check;
+        # the tools' HMAC paths remain for automation and legacy verification
+        # until TW-I7/PW-I9 land. Re-sign after refreshing a baseline:
+        #   ssh-keygen -Y sign -f <release key> -n file .pipewatch_baseline
+        # (a maintainer action; the key never enters CI).
+        run: |
+          for f in .pipewatch_baseline .tokenwatch.baseline; do
+            test -s "$f.sig"
+            ssh-keygen -Y verify -f .github/allowed_signers \
+              -I lyricalluxor@gmail.com -n file -s "$f.sig" < "$f"
+          done
       - name: prime the VSac cache (explicit network step)
         # The audit itself stays offline. On a fresh runner VSac's empty cache
         # produces gate-blocking non-scored coverage gaps, so refresh first;

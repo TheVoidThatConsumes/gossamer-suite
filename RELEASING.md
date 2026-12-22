@@ -53,13 +53,21 @@ a GitHub Actions secret if CI should verify a signed baseline).
 
 ```bash
 PIPEWATCH_HMAC_KEY=... pipewatch baseline --repo .
-git add .pipewatch_baseline
+ssh-keygen -Y sign -f /mnt/signing-keys/suite-secrets/gossamer-suite-release-ed25519.pub -n file .pipewatch_baseline
+git add .pipewatch_baseline .pipewatch_baseline.sig
 git commit -m "baseline: refresh after <pipeline change>"
 ```
 
 This must be its own follow-up commit with no pipeline edits, otherwise it
 reports drift against itself. Unsigned baselines are accepted only while no
 key is configured.
+
+The detached Ed25519 signature over each baseline is the durable check
+(namespace `file`, trust anchor `.github/allowed_signers`); CI verifies it
+before any HMAC signing step. The key is unlocked in the agent
+(`ssh-add <key>`) by its holder -- never pasted into a prompt or CI secret.
+Re-sign whenever a baseline changes; a stale signature fails the self-audit
+job on purpose.
 
 ## 6. Update `.tokenwatch.baseline` if fingerprints change
 
@@ -71,7 +79,9 @@ only if you want to commit a signed baseline.
   `expires`). Exact fingerprints only -- no wildcards.
 - Optionally sign before committing:
   `TOKENWATCH_STATE_KEY=... python -c "from tokenwatch.baseline import sign_file; sign_file('.tokenwatch.baseline')"`.
-- `python3 -m pytest tests/test_baseline.py -q`.
+- Re-sign the Ed25519 detached signature (required when the file changes):
+  `ssh-keygen -Y sign -f /mnt/signing-keys/suite-secrets/gossamer-suite-release-ed25519.pub -n file .tokenwatch.baseline`.
+- `python3 -m pytest tests/test_baseline.py tests/test_ci.py -q`.
 
 ## 7. Confirm the self-audit is green in CI
 
@@ -96,5 +106,9 @@ variables -> Actions -> New repository secret).
   detectable, but only if the *signed* file is committed by a key holder.
   CI-side signing removes the warning; it signs whatever is checked out and
   is therefore not tamper-evidence on its own.
+- Ed25519 detached signatures (`.sig` files) are the primary baseline
+  integrity signal: the private key stays with its holder on the signing
+  drive, CI only ever sees the public `allowed_signers`. HMAC remains for
+  automation (workflow state) and legacy verification until TW-I7/PW-I9.
 - Keys are never printed: no `echo`, no `set -x`, no logging of secret env
   vars.

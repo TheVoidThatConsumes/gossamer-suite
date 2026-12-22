@@ -6,6 +6,7 @@ specific lines whose removal would silently disable CI coverage.
 
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -132,6 +133,35 @@ def test_pipewatch_baseline_is_committed_and_verified_not_regenerated():
     # regenerates the baseline during the run.
     assert "run: pipewatch baseline" not in text
     assert "pipewatch baseline --repo" not in text
+
+
+def test_ed25519_baseline_signatures_exist_and_verify():
+    """Baselines carry detached Ed25519 signatures checked against the
+    committed allowed_signers (namespace "file"). The HMAC paths inside the
+    tools stay for automation/legacy until TW-I7/PW-I9."""
+    for name in (".pipewatch_baseline", ".tokenwatch.baseline"):
+        sig = ROOT / (name + ".sig")
+        assert sig.is_file() and sig.stat().st_size > 0, sig
+        ssh_keygen = shutil.which("ssh-keygen")
+        if ssh_keygen is None:
+            continue
+        with open(ROOT / name, "rb") as data:
+            done = subprocess.run(
+                [ssh_keygen, "-Y", "verify", "-f", str(ROOT / ".github" / "allowed_signers"),
+                 "-I", "lyricalluxor@gmail.com", "-n", "file", "-s", str(sig)],
+                stdin=data, cwd=ROOT, capture_output=True,
+            )
+        assert done.returncode == 0, done.stderr.decode(errors="replace")
+
+
+def test_ci_verifies_the_ed25519_baselines_before_hmac_signing():
+    text = _workflow("suite.yml")
+    assert "verify the Ed25519 baseline signatures" in text
+    assert "ssh-keygen -Y verify" in text
+    assert "-n file -s \"$f.sig\"" in text
+    # The HMAC signing step rewrites .tokenwatch.baseline in the runner, so
+    # the committed Ed25519 signature must be verified before it.
+    assert text.index("ssh-keygen -Y verify") < text.index("sign_file('.tokenwatch.baseline')")
 
 
 def test_tokenwatch_baseline_is_present_and_verified_by_ci():
