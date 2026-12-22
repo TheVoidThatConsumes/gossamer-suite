@@ -1,7 +1,7 @@
 [project]
 name = "gossamer-suite"
 version = "0.1.0"
-description = "Unified CLI for the Gossamer supply chain security suite"
+description = "The Unified CLI for the Gossamer Supply Chain Security Suite."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
