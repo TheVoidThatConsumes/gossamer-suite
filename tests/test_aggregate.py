@@ -330,7 +330,11 @@ class TestRunTool:
         code = "d=100000; print('['*d + ']'*d)"
         envelope = run_tool(self._spec(code), str(tmp_path))
         assert envelope["error"]
-        assert "nesting too deep" in envelope["error"]
+        # Depending on the Python version's JSON scanner the deep document is
+        # either rejected while parsing (RecursionError) or parses and is then
+        # rejected as a non-object. Both are clean errors; neither may crash.
+        assert ("nesting too deep" in envelope["error"]
+                or "expected a JSON object" in envelope["error"])
 
     def test_oserror_is_a_clean_error(self, tmp_path, monkeypatch):
         monkeypatch.setattr(agg, "_run_process", lambda *a, **k: (_ for _ in ()).throw(
