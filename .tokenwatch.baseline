@@ -37,5 +37,6 @@
       "reason": "Historical copy (commit 76a4e9e35f) of a SQLite MIME type string; the file no longer exists in the tree. Not a secret.",
       "expires": "2027-06-30"
     }
-  ]
+  ],
+  "hmac": "6b37e9eb6310d735cd921882d7af5accbed90a1ea3a590792c45a42a643a2301"
 }

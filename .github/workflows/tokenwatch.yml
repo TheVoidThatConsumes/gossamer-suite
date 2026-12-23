@@ -21,7 +21,11 @@ jobs:
           python-version: "3.12"
 
       - name: install tokenwatch
-        run: pip install tokenwatch-cli==0.8.1
+        run: pip install tokenwatch-cli==0.9.0
+      - name: require a signed state file
+        # The scan verifies .tokenwatch_state.sig; fail here with a clear
+        # message instead of deep inside the scan when it is missing.
+        run: test -s .tokenwatch_state.sig
 
       - name: run tokenwatch
-        run: tokenwatch scan . --history
+        run: tokenwatch scan . --history --allowed-signers .github/allowed_signers --require-signature
