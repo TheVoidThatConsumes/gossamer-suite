@@ -1,7 +1,7 @@
 # IAM JSON Canonical Form — v1.0
 
 **Location:** `gossamer-suite/specs/iamjson-canonical-form.md`  
-**Status:** Draft  
+**Status:** Frozen v1.0  
 **Applies to:** AWS IAM policy documents (identity-based, resource-based, trust policies)
 
 ---
@@ -46,6 +46,18 @@ spec in effect at the time the baseline was produced.
 All JSON object keys are sorted lexicographically (Unicode code point order) at every level of
 nesting. This applies to the top-level policy object, each `Statement` object, each `Principal`
 object, and any other nested object regardless of depth.
+
+**Frozen decision (v1.0): code point order, deliberately not UTF-16.**
+RFC 8785 (JCS) §3.2.3 sorts object keys by UTF-16 code units; this spec does not. Rationale:
+the equivalence relation stated in Purpose compares strings by Unicode code point sequence;
+code point order equals UTF-8 byte order for valid UTF-8 (so hashing the UTF-8 canonical form
+agrees with comparing the parsed keys); and Python/Go/Rust compare strings in code point
+(byte) order, while only ECMAScript compares by UTF-16 code units. The two orders differ only
+when the keys mix a non-BMP character (U+10000 and above) with a BMP character in
+U+E000-U+FFFF: UTF-16 puts the non-BMP key first (leading surrogate D800-DBFF), code point
+order puts the U+E000-U+FFFF key first. The reference fixture pins this with
+`key_ordering_non_bmp`. Any future change to this rule requires a new spec version, since
+existing baselines would stop verifying.
 
 Arrays are **not** reordered. Array element order is preserved exactly as-is (see §4 for
 rationale).
@@ -195,3 +207,4 @@ cannot drift apart silently.
 | Version | Changes |
 |---|---|
 | 1.0 | Initial spec |
+| 1.0 (frozen) | Status Draft -> Frozen. Key ordering frozen to Unicode code point order; the deviation from RFC 8785 §3.2.3 (UTF-16 code units) is now recorded normatively in §1 and pinned by a fixture. |
