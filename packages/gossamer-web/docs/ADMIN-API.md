@@ -4,8 +4,8 @@ Web is static assets. It never proxies, stores, or fabricates control-plane
 state. Every mutation is sent to Ocelli and only reported as saved after the
 server confirms it.
 
-This file records the shapes Web accepts, the server-side checks Web cannot
-enforce, and the pieces the Ocelli integration still needs.
+This file records the shapes Web accepts and the trust boundaries the server
+enforces.
 
 ## Capability discovery
 
@@ -314,14 +314,3 @@ this shape:
   database is retained as `ocelli_pre_live_<stamp>`.
 - `GET /api/v1/system/maintenance` and the headless
   `ocelli maintenance on|off|status` command expose the durable flag.
-
-## Ocelli integration status
-
-The current Ocelli build implements the contracts above: `PUT`/`POST`
-protection, connection test, write-only credentials, one-time recovery-kit
-download, identity delete/MFA, server-side step-up, durable jobs, and
-`GET/PUT/DELETE /api/v1/system/setup/draft`. SMB connection testing still
-requires an OS-mounted share and returns 501 with an explicit message; off-site
-state remains amber until the control plane reports a real configured target.
-The Web keeps its 404/501 fallbacks so it remains usable with older or
-headless-only Ocelli builds.
