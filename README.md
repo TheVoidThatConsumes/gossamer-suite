@@ -2,13 +2,13 @@
   <img src="packages/gossamer-web/gossamer_web/assets/static/icons/gossamer-tree.png" alt="Gossamer Suite tree, web, and spider logo" width="260">
 </p>
 
-# <h2 align="center">GOSSAMER SUITE</h2>
+# <h1 align="center">GOSSAMER SUITE</h1>
 
 A collection of lightweight & composable supply chain security tools sharing a unified JSON schema and CLI.
 
 | | |
 |---|---|
-| **Status** | Early — four suite members live, core CLI/schema/aggregate/validation in place |
+| **Status** | Early (Four suite members live, existing core CLI/schema/aggregate/validation) |
 | **License** | Apache 2.0 (code) · CC BY 4.0 (documentation) |
 | **Language** | Python 3.12+ |
 | **Maintainer** | David Obi ([@TheVoidThatConsumes](https://github.com/TheVoidThatConsumes)) |
