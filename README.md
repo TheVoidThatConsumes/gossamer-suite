@@ -2,7 +2,7 @@
   <img src="packages/gossamer-web/gossamer_web/assets/static/icons/gossamer-tree.png" alt="Gossamer Suite tree, web, and spider logo" width="260">
 </p>
 
-# Gossamer Suite
+# <h4 align="center">GOSSAMER SUITE</h4>
 
 A collection of lightweight & composable supply chain security tools sharing a unified JSON schema and CLI.
 
