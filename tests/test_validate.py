@@ -66,6 +66,20 @@ class TestAcceptance:
         ], summary=_summary(INFO=1))
         assert validate_report(env, kind="tool") == []
 
+    def test_molt_finding_envelope_valid(self):
+        """Molt (ML-) findings use config-drift / config-format-change /
+        artifact-integrity / coverage-gap and must validate end-to-end."""
+        env = _tool_envelope(tool="molt", findings=[
+            {"id": "ML-DRIFT-001", "severity": "HIGH", "category": "config-drift",
+             "title": "drifted", "location": "iam/policy.json",
+             "evidence": "baseline abc… -> current def…", "format": "iamjson"},
+            {"id": "ML-FMT-001", "severity": "HIGH", "category": "config-format-change",
+             "title": "format changed", "location": "pod.yaml"},
+            {"id": "ML-GAP-001", "severity": "HIGH", "category": "coverage-gap",
+             "title": "unparseable", "location": "broken.json", "non_scored": True},
+        ], summary=_summary(HIGH=3))
+        assert validate_report(env, kind="tool") == []
+
     def test_warnings_field_valid(self):
         env = _tool_envelope(warnings=["workflow tamper detected"])
         assert validate_report(env, kind="tool") == []

@@ -56,8 +56,12 @@ REGISTRY: dict[str, ToolSpec] = {
         id_prefix="WW-",
         repo_audit=False,
     ),
-    
-    # "molt": ToolSpec(name="molt", command="molt", audit_args=("check", "--json"), id_prefix="ML-"),
+    "molt": ToolSpec(
+        name="molt",
+        command="molt",
+        audit_args=("check", "--json"),
+        id_prefix="ML-",
+    ),
 }
 
 

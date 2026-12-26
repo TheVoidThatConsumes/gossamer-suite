@@ -1,0 +1,12 @@
+{
+  "entries": {},
+  "format_versions": {
+    "dockerfile": "1.0",
+    "iamjson": "1.0",
+    "kubernetes": "1.0",
+    "nginx": "1.0"
+  },
+  "timestamp": "2026-12-26T07:58:57.682322+00:00",
+  "tool": "molt",
+  "version": 1
+}

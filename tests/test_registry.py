@@ -6,7 +6,7 @@ from gossamer.registry import REGISTRY, installed_tools, missing_tools
 
 
 def test_registry_contains_expected_tools():
-    assert set(REGISTRY) == {"tokenwatch", "pipewatch", "vsac", "wyrm"}
+    assert set(REGISTRY) == {"tokenwatch", "pipewatch", "vsac", "wyrm", "molt"}
 
 
 def test_audit_args_produce_json():
