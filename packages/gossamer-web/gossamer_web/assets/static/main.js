@@ -1015,7 +1015,7 @@ function openFinding(f, report) {
   document.getElementById('flyTitle').textContent = f.title || 'Finding';
   const toolKey = String(f.id || '').split('-')[0] || '';
   const tool = ({ TW: 'tokenwatch', PW: 'pipewatch', VS: 'vsac',
-    ML: 'molt', OC: 'ocelli' })[toolKey] || toolKey || 'report';
+    BM: 'basemark', OC: 'ocelli' })[toolKey] || toolKey || 'report';
   const location = String(f.location || '');
   const rows = [
     ['Finding ID', f.id || '—'],

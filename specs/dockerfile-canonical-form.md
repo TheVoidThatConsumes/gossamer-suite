@@ -10,7 +10,7 @@
 
 Deterministic canonical form for a parsed Dockerfile so that two files that
 differ only in formatting hash identically, while any instruction or argument
-change changes the hash. This is the Molt target after IAM JSON.
+change changes the hash. This is the Basemark target after IAM JSON.
 
 ---
 

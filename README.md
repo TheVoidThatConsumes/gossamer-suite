@@ -54,7 +54,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 |---|---|---|---|
 | [tokenwatch](https://github.com/TheVoidThatConsumes/tokenwatch) | Live | `tokenwatch-cli` | Git history scanning for committed secrets |
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
-| [Molt](https://github.com/TheVoidThatConsumes/molt) | Live (0.1.0) | `molt-cli` | Configuration drift detection (IAM JSON, Dockerfile, Kubernetes, nginx) |
+| [Basemark](https://github.com/TheVoidThatConsumes/basemark) | Live (0.1.0) | `basemark` | Configuration drift detection (IAM JSON, Dockerfile, Kubernetes, nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
 | wyrm | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
@@ -71,8 +71,8 @@ Each tool is maintained in its own repository with independent versioning. This 
 pip install tokenwatch-cli
 pip install pipewatch-cli
 pip install vsac
-pip install molt-cli
-pip install gossamer-suite[tokenwatch,pipewatch,vsac,molt]
+pip install basemark
+pip install gossamer-suite[tokenwatch,pipewatch,vsac,basemark]
 
 # The Web dashboard assets, separately (no suite CLI or tools pulled in)
 pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
@@ -82,7 +82,7 @@ pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
 
 wyrm is host-dependent and excluded from `gossamer audit`; install the `wyrmwood` distribution (it provides the `wyrm` command) from its own repository and use the `gossamer wyrm ...` passthrough. Never `pip install wyrm`: that PyPI name is an unrelated project.
 
-**Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+, molt 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch, molt).
+**Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+, basemark 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch, basemark).
 
 ---
 
@@ -142,7 +142,7 @@ Every tool emits findings in one shape:
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | string | Unique identifier, tool-prefixed (`PW-`, `TW-`, `VS-`, `ML-`) |
+| `id` | string | Unique identifier, tool-prefixed (`PW-`, `TW-`, `VS-`, `BM-`) |
 | `severity` | string | `CRITICAL` \| `HIGH` \| `MEDIUM` \| `LOW` \| `INFO` |
 | `category` | string | Machine-readable slug, drawn from a shared taxonomy |
 | `location` | string | File, line, or step reference |
@@ -160,7 +160,7 @@ Member repos keep a hermetic copy of the schema for their contract tests. To use
 Every suite member is fully offline in the integrated scan path — `gossamer audit` never passes a network-using flag (pipewatch's standalone `pin-audit --verify-shas`, an opt-in GitHub API check, is never invoked by the suite). Exactly one optional integration point — VSac's digest mode, consuming a signed snapshot from `gossamer-threat-feed` — touches the public internet, and only when explicitly enabled. `gossamer-threat-feed` itself stands alone: it requires no Gossamer installation to publish or be consumed, and nothing in this suite requires it to exist.
 
 ```
-tokenwatch · pipewatch · Molt · VSac (local)     — fully offline, always
+tokenwatch · pipewatch · Basemark · VSac (local)     — fully offline, always
 VSac --digest, Web (backended)                   — optional, verified pull from
                                                     gossamer-threat-feed
 ```
@@ -183,7 +183,7 @@ Release steps (member tool releases, extras bumps, baseline refreshes, required 
 TheVoidThatConsumes/
 ├── tokenwatch/             independent repo, own CI and releases
 ├── pipewatch/              independent repo, own CI and releases
-├── molt/                   independent repo, own CI and releases
+├── basemark/                   independent repo, own CI and releases
 ├── vsac/                   independent repo, own CI and releases
 ├── wyrm/                   independent repo, own CI and releases
 ├── gossamer-threat-feed/   independent repo, own release cadence
@@ -199,7 +199,7 @@ TheVoidThatConsumes/
 | tokenwatch | Live (0.7.0) | Suite branding pass |
 | pipewatch | Live (0.7.1) | — |
 | gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
-| Molt | Live (0.1.0) | Namespaced signing for tokenwatch/pipewatch baselines; field-level drift attribution |
+| Basemark | Live (0.1.0) | Namespaced signing for tokenwatch/pipewatch baselines; field-level drift attribution |
 | VSac | Live (0.3.0) | Digest tier (KEV/OSSF correlation), then license compliance |
 | wyrm | Live (0.5.0) | Re-validate against each signed wyrm release; categories are published |
 | gossamer-threat-feed | Unstarted — last in build sequence | Signing pipeline and key distribution |

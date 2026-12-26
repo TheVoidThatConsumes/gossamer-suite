@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baseline record/check for IAM policy documents (Molt, ML-I3).
+"""Baseline record/check for IAM policy documents (Basemark, BM-I3).
 
 Records the canonical hash (spec v1.0) of policy files and detects drift
 against a stored baseline. Zero dependencies; the canonicalizer is

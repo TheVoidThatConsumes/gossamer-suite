@@ -3,7 +3,7 @@ Registry of known Gossamer suite tools.
 
 Each entry maps a tool name to the console-script command that invokes it,
 and the flag that makes it emit the shared JSON report envelope. This is
-the single place that needs updating when VSac / Molt / Web ship --
+the single place that needs updating when VSac / Basemark / Web ship --
 nothing else in the CLI should hardcode tool names.
 """
 
@@ -56,11 +56,11 @@ REGISTRY: dict[str, ToolSpec] = {
         id_prefix="WW-",
         repo_audit=False,
     ),
-    "molt": ToolSpec(
-        name="molt",
-        command="molt",
+    "basemark": ToolSpec(
+        name="basemark",
+        command="basemark",
         audit_args=("check", "--json"),
-        id_prefix="ML-",
+        id_prefix="BM-",
     ),
 }
 

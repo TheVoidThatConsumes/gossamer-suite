@@ -38,7 +38,7 @@ export function renderScOverview(state) {
         <div class="suite-card"><span class="suite-kicker">Secrets</span><b>tokenwatch</b><span>Historical and working-tree credential findings.</span></div>
         <div class="suite-card"><span class="suite-kicker">CI/CD</span><b>pipewatch</b><span>Pipeline and workflow integrity findings.</span></div>
         <div class="suite-card"><span class="suite-kicker">Dependencies</span><b>VSAC</b><span>Package risk and CycloneDX/SPDX SBOM export.</span></div>
-        <div class="suite-card"><span class="suite-kicker">Config</span><b>Molt</b><span>Configuration drift and policy findings.</span></div>
+        <div class="suite-card"><span class="suite-kicker">Config</span><b>Basemark</b><span>Configuration drift and policy findings.</span></div>
       </div>`;
   }
 
@@ -94,7 +94,7 @@ export function renderScOverview(state) {
         <div class="suite-card"><span class="suite-kicker">Secrets</span><b>tokenwatch</b><span>Committed credentials and history exposure.</span></div>
         <div class="suite-card"><span class="suite-kicker">CI/CD</span><b>pipewatch</b><span>Pipeline integrity and workflow risk.</span></div>
         <div class="suite-card"><span class="suite-kicker">Dependencies</span><b>VSAC</b><span>Package findings and SBOM comparison.</span></div>
-        <div class="suite-card"><span class="suite-kicker">Config</span><b>Molt</b><span>Configuration drift and policy gaps.</span></div>
+        <div class="suite-card"><span class="suite-kicker">Config</span><b>Basemark</b><span>Configuration drift and policy gaps.</span></div>
       </div>
       <p class="mnote">Supply Chain reads reports only. Ocelli remains the SIEM and never fabricates findings when a report is absent.</p>
     </div>`;

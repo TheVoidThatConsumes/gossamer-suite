@@ -42,7 +42,7 @@ export function renderReports(state) {
       <div class="upload-mark" aria-hidden="true">＋</div>
       <div class="upload-copy">
         <b>Import a report</b>
-        <span>tokenwatch · pipewatch · VSAC · Molt · Gossamer audit · CycloneDX/SPDX SBOM</span>
+        <span>tokenwatch · pipewatch · VSAC · Basemark · Gossamer audit · CycloneDX/SPDX SBOM</span>
       </div>
       <button type="button" class="btn pri" data-act="load-report">Choose JSON file</button>
     </div>
@@ -59,7 +59,7 @@ export function renderReports(state) {
           <div class="suite-card"><span class="suite-kicker">Secrets</span><b>tokenwatch</b><span>Committed credentials and history exposure.</span></div>
           <div class="suite-card"><span class="suite-kicker">CI/CD</span><b>pipewatch</b><span>Pipeline and workflow integrity.</span></div>
           <div class="suite-card"><span class="suite-kicker">Dependencies</span><b>VSAC</b><span>Package findings and CycloneDX/SPDX SBOM.</span></div>
-          <div class="suite-card"><span class="suite-kicker">Config</span><b>Molt</b><span>Configuration drift and policy gaps.</span></div>
+          <div class="suite-card"><span class="suite-kicker">Config</span><b>Basemark</b><span>Configuration drift and policy gaps.</span></div>
         </div>
       </div>
       <details class="panel settings-details command-panel">

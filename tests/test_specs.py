@@ -5,7 +5,7 @@ points at it instead of hardcoding a digest, so this test is what keeps the
 document, the canonical string, and the SHA-256 from drifting apart.
 
 The canonicalizer under test is specs/reference/iamjson_canonical.py, the
-executable definition shared by the spec and the tests (ML-I1/ML-I2).
+executable definition shared by the spec and the tests (BM-I1/BM-I2).
 """
 
 import json
@@ -41,7 +41,7 @@ def test_spec_does_not_hardcode_a_placeholder_hash():
 
 
 def test_spec_is_frozen():
-    # ML-I1: the ordering decision is frozen; changing it needs a new version.
+    # BM-I1: the ordering decision is frozen; changing it needs a new version.
     text = SPEC.read_text()
     assert "**Status:** Frozen v1.0" in text
     assert "Frozen decision (v1.0): code point order" in text
@@ -69,7 +69,7 @@ def test_unicode_serialization_is_not_ascii_escaped():
 
 
 def test_key_ordering_is_code_point_not_utf16():
-    """ML-I1: the frozen decision, discriminated by RFC 8785's own sort sample."""
+    """BM-I1: the frozen decision, discriminated by RFC 8785's own sort sample."""
     case = _DATA["key_ordering"]
     code_point = sorted(case["keys"])
     utf16 = sorted(case["keys"], key=_utf16_key)
@@ -118,7 +118,7 @@ def test_rejected_inputs_have_no_canonical_form(name):
 
 
 # ---------------------------------------------------------------------------
-# ML-I3: baseline record/check drift detection (specs/reference/baseline.py)
+# BM-I3: baseline record/check drift detection (specs/reference/baseline.py)
 # ---------------------------------------------------------------------------
 
 import baseline as iam_baseline  # noqa: E402

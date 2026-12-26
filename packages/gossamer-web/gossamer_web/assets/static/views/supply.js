@@ -5,7 +5,7 @@ const META = {
   TW: ['tokenwatch', 'committed secrets'],
   PW: ['pipewatch', 'CI/CD integrity'],
   VS: ['vsac', 'dependency risk'],
-  ML: ['molt', 'config drift'],
+  BM: ['basemark', 'config drift'],
   OC: ['ocelli', 'network/SIEM'],
 };
 

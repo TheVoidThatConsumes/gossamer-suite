@@ -18,7 +18,7 @@ and insignificant whitespace are ignored; numbers compare by mathematical value 
 that are not valid JSON values (duplicate object keys, `NaN`/`Infinity`, lone surrogates)
 have no canonical form and are rejected at parse time (see Input assumptions).
 
-Tools that hash IAM policy documents for baseline comparison (e.g. Molt) must canonicalize
+Tools that hash IAM policy documents for baseline comparison (e.g. Basemark) must canonicalize
 according to this spec before hashing. Hash disputes must cite the specific version of this
 spec in effect at the time the baseline was produced.
 

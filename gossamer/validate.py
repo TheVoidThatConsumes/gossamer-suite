@@ -4,7 +4,7 @@ Validates a tool's --json output against the shared Gossamer schemas.
 There are two distinct envelope shapes in the suite:
   - finding-envelope.schema.json: one tool's own standalone --json output
     (top-level "tool", e.g. "pipewatch"). Emitted by tokenwatch, pipewatch,
-    vsac, molt individually.
+    vsac, basemark individually.
   - aggregate-report.schema.json: the merged suite-level report emitted
     only by `gossamer audit --json` / aggregate.py (top-level "suite":
     "gossamer" + "tools_run", never a top-level "tool"). Web applies a
