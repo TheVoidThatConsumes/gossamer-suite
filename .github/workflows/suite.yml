@@ -48,7 +48,7 @@ jobs:
         # describe the host's wireless environment, not this repository.
         run: pip install -e ".[tokenwatch,pipewatch,vsac]"
       - name: verify the committed baselines
-        # .pipewatch_baseline is the reviewed integrity reference, NOT
+        # pw.bsl is the reviewed integrity reference, NOT
         # regenerated here: regenerating at the same checkout would make
         # drift detection vacuous. It is an unsigned plain-text commit SHA
         # today -- anyone who can write the repo can edit it; set
@@ -56,15 +56,15 @@ jobs:
         # change: review the drift findings, then run `pipewatch baseline`
         # on the merged commit and commit the refreshed file in a follow-up.
         #
-        # .tokenwatch.baseline (TW-26) is auto-discovered by tokenwatch at
+        # tw.bsl (TW-26) is auto-discovered by tokenwatch at
         # the scanned path (repo root); entries are exact fingerprints with
         # a reason and expiry and are guarded by tests/test_baseline.py.
         run: |
-          test -s .tokenwatch.baseline
+          test -s tw.bsl
           python - <<'PY'
           import json, subprocess
           from pathlib import Path
-          raw = Path(".pipewatch_baseline").read_text().strip()
+          raw = Path("pw.bsl").read_text().strip()
           try:
               commit = json.loads(raw)["commit"]
           except (json.JSONDecodeError, KeyError):
@@ -79,10 +79,10 @@ jobs:
         # "file"). These detached signatures are the durable Ed25519 check;
         # the tools' HMAC paths remain for automation and legacy verification
         # until TW-I7/PW-I9 land. Re-sign after refreshing a baseline:
-        #   ssh-keygen -Y sign -f <release key> -n file .pipewatch_baseline
+        #   ssh-keygen -Y sign -f <release key> -n file pw.bsl
         # (a maintainer action; the key never enters CI).
         run: |
-          for f in .pipewatch_baseline .tokenwatch.baseline; do
+          for f in pw.bsl tw.bsl; do
             test -s "$f.sig"
             ssh-keygen -Y verify -f .github/allowed_signers \
               -I lyricalluxor@gmail.com -n file -s "$f.sig" < "$f"
@@ -95,7 +95,7 @@ jobs:
       - name: tokenwatch baseline is effective (integration guard)
         # Authoritative check with the real installed tokenwatch: the unit
         # test mirrors the fingerprint algorithm, this proves the committed
-        # .tokenwatch.baseline actually suppresses the known fake PEM.
+        # tw.bsl actually suppresses the known fake PEM.
         env:
           # Needed if the step above signed the baseline: a signed baseline
           # without the key is refused by tokenwatch (fail-closed).
@@ -134,7 +134,7 @@ jobs:
         run: |
           set +e
           # Runs from the repo root (explicit --repo .) so tokenwatch's
-          # .tokenwatch.baseline auto-discovery applies.
+          # tw.bsl auto-discovery applies.
           gossamer audit --repo . --gate HIGH --require-tools --json > "$RUNNER_TEMP/audit.json"
           audit_status=$?
           gossamer validate-schema --kind aggregate "$RUNNER_TEMP/audit.json"

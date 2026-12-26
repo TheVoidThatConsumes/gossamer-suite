@@ -14,6 +14,6 @@ htmlcov/
 
 # Local tooling / editor state
 .claude/
-# .tokenwatch_state is committed on purpose: tokenwatch's workflow-integrity
+# tw.state is committed on purpose: tokenwatch's workflow-integrity
 # check needs it, and a deleted state file must be visible as tampering.
 .DS_Store

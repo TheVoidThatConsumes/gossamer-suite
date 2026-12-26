@@ -191,7 +191,7 @@ description now says exactly that instead of claiming Web fully validates.
 
 ## Accepted findings (tokenwatch TW-26 baseline)
 
-`.tokenwatch.baseline` is a versioned JSON allowlist of exact fingerprints
+`tw.bsl` is a versioned JSON allowlist of exact fingerprints
 (auto-discovered by tokenwatch at the scanned path). Every entry needs a
 human `reason` and an `expires` date; wildcards, malformed entries, and HMAC
 failures are rejected, and an expired entry stops matching. tokenwatch keeps
@@ -207,7 +207,7 @@ cannot mask it.
 
 The baseline is attacker-writable (it is an ordinary repo file): treat
 changes to it as security-relevant review. It carries a detached Ed25519
-signature (`.tokenwatch.baseline.sig`, see "Baseline trust" below) and,
+signature (`tw.bsl.sig`, see "Baseline trust" below) and,
 when `TOKENWATCH_STATE_KEY` is set, an HMAC inside the document too.
 `tests/test_baseline.py` re-derives the live blob fingerprint and checks the
 expiry, so a stale acceptance fails CI instead of silently no longer
@@ -226,10 +226,10 @@ it is never printed. Release and refresh steps: `RELEASING.md`.
 The suite CI self-audit keeps the gate at `--gate HIGH` with no
 `--allow-tool-errors`.
 
-- `.pipewatch_baseline` is committed, and CI only verifies that it parses and
+- `pw.bsl` is committed, and CI only verifies that it parses and
   names an existing commit. It is never regenerated in the same checkout --
   that made drift detection vacuous. It carries a detached Ed25519 signature
-  (`.pipewatch_baseline.sig`, see "Baseline trust" below); set
+  (`pw.bsl.sig`, see "Baseline trust" below); set
   `PIPEWATCH_HMAC_KEY` to sign the document itself too. When an intentional
   pipeline change trips `workflow-step-tampering` (including a Dependabot
   bump of a pinned action SHA), review the diff, merge, then run
@@ -252,8 +252,8 @@ The suite CI self-audit keeps the gate at `--gate HIGH` with no
 Baselines are reviewed allowlists, and anyone who can write the repo can edit
 them. The integrity signal is layered:
 
-- **Ed25519 detached signatures are primary.** `.pipewatch_baseline.sig` and
-  `.tokenwatch.baseline.sig` are OpenSSH signatures over the exact committed
+- **Ed25519 detached signatures are primary.** `pw.bsl.sig` and
+  `tw.bsl.sig` are OpenSSH signatures over the exact committed
   file bytes, verified in CI (`ssh-keygen -Y verify`) against the committed
   `.github/allowed_signers` (namespace `file`) *before* any HMAC signing step
   can rewrite the files. The private keys live on the signing drive and are

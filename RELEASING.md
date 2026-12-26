@@ -18,7 +18,7 @@ releases, not before.
 
 **CREDENTIALS:** tokenwatch repo write access + PyPI publish token.
 
-- Release the tokenwatch version that contains `.tokenwatch.baseline`
+- Release the tokenwatch version that contains `tw.bsl`
   auto-discovery, `--baseline`, and the TW-28 full-key-block PEM identity.
 - Record the released version (used in step 4).
 
@@ -53,8 +53,8 @@ a GitHub Actions secret if CI should verify a signed baseline).
 
 ```bash
 PIPEWATCH_HMAC_KEY=... pipewatch baseline --repo .
-ssh-keygen -Y sign -f /mnt/signing-keys/suite-secrets/gossamer-suite-release-ed25519.pub -n file .pipewatch_baseline
-git add .pipewatch_baseline .pipewatch_baseline.sig
+ssh-keygen -Y sign -f /mnt/signing-keys/suite-secrets/gossamer-suite-release-ed25519.pub -n file pw.bsl
+git add pw.bsl pw.bsl.sig
 git commit -m "baseline: refresh after <pipeline change>"
 ```
 
@@ -69,7 +69,7 @@ before any HMAC signing step. The key is unlocked in the agent
 Re-sign whenever a baseline changes; a stale signature fails the self-audit
 job on purpose.
 
-## 6. Update `.tokenwatch.baseline` if fingerprints change
+## 6. Update `tw.bsl` if fingerprints change
 
 **CREDENTIALS:** a machine with tokenwatch installed; `TOKENWATCH_STATE_KEY`
 only if you want to commit a signed baseline.
@@ -78,9 +78,9 @@ only if you want to commit a signed baseline.
   fingerprint and update the matching entry (`fingerprint`, `reason`,
   `expires`). Exact fingerprints only -- no wildcards.
 - Optionally sign before committing:
-  `TOKENWATCH_STATE_KEY=... python -c "from tokenwatch.baseline import sign_file; sign_file('.tokenwatch.baseline')"`.
+  `TOKENWATCH_STATE_KEY=... python -c "from tokenwatch.baseline import sign_file; sign_file('tw.bsl')"`.
 - Re-sign the Ed25519 detached signature (required when the file changes):
-  `ssh-keygen -Y sign -f /mnt/signing-keys/suite-secrets/gossamer-suite-release-ed25519.pub -n file .tokenwatch.baseline`.
+  `ssh-keygen -Y sign -f /mnt/signing-keys/suite-secrets/gossamer-suite-release-ed25519.pub -n file tw.bsl`.
 - `python3 -m pytest tests/test_baseline.py tests/test_ci.py -q`.
 
 ## 7. Confirm the self-audit is green in CI
@@ -130,20 +130,20 @@ Dependabot runs monthly (`pip` and `github-actions`, see
   working, not broken). Merge it deliberately (admin bypass is allowed), then
   in the same maintenance window:
   1. `pipewatch baseline --repo .` and re-sign
-     `.pipewatch_baseline.sig` (section 5).
-  2. `tokenwatch scan . --history --json`; refresh `.tokenwatch.baseline` if
+     `pw.bsl.sig` (section 5).
+  2. `tokenwatch scan . --history --json`; refresh `tw.bsl` if
      fingerprints changed (section 6).
   3. Re-run `gossamer audit --gate HIGH --require-tools` and confirm green.
 
 For the member repos the same rule applies: a workflow edit invalidates
-tokenwatch's `.tokenwatch_state` (run `tokenwatch init --force` after merge
+tokenwatch's `tw.state` (run `tokenwatch init --force` after merge
 and commit the refreshed state) and pipewatch's baseline (re-run
 `pipewatch baseline` with the HMAC key). Batch these merges instead of
 merging them one at a time.
 
 ## Trust model
 
-- `.tokenwatch.baseline` and `.pipewatch_baseline` are ordinary repository
+- `tw.bsl` and `pw.bsl` are ordinary repository
   files: anyone who can write the repo can edit them. Treat baseline changes
   as security-relevant review, like workflow changes.
 - Signing (`TOKENWATCH_STATE_KEY`, `PIPEWATCH_HMAC_KEY`) makes tampering

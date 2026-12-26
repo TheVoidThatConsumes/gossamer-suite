@@ -1,4 +1,4 @@
-"""Guard for .tokenwatch.baseline (tokenwatch TW-26/TW-28).
+"""Guard for tw.bsl (tokenwatch TW-26/TW-28).
 
 The baseline accepts a small set of known non-scan findings: the fake PEM
 fixture in the UI test (matched against its immutable history blob), and a
@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-BASELINE = ROOT / ".tokenwatch.baseline"
+BASELINE = ROOT / "tw.bsl"
 
 FINGERPRINT_RE = re.compile(r"^twfp1:[0-9a-f]{64}$")
 PEM_RE = re.compile(

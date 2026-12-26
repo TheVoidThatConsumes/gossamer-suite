@@ -117,7 +117,7 @@ def test_vsac_cache_is_primed_before_the_audit():
 def test_pipewatch_baseline_is_committed_and_verified_not_regenerated():
     """A baseline generated in the same checkout makes drift detection
     vacuous. The committed file is the reviewed reference; CI verifies it."""
-    raw = (ROOT / ".pipewatch_baseline").read_text().strip()
+    raw = (ROOT / "pw.bsl").read_text().strip()
     try:
         commit = json.loads(raw)["commit"]
     except (json.JSONDecodeError, KeyError):
@@ -128,7 +128,7 @@ def test_pipewatch_baseline_is_committed_and_verified_not_regenerated():
     subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT, check=True)
 
     text = _workflow("suite.yml")
-    assert ".pipewatch_baseline" in text
+    assert "pw.bsl" in text
     # Prose may explain the update procedure; there must be no command that
     # regenerates the baseline during the run.
     assert "run: pipewatch baseline" not in text
@@ -139,7 +139,7 @@ def test_ed25519_baseline_signatures_exist_and_verify():
     """Baselines carry detached Ed25519 signatures checked against the
     committed allowed_signers (namespace "file"). The HMAC paths inside the
     tools stay for automation/legacy until TW-I7/PW-I9."""
-    for name in (".pipewatch_baseline", ".tokenwatch.baseline"):
+    for name in ("pw.bsl", "tw.bsl"):
         sig = ROOT / (name + ".sig")
         assert sig.is_file() and sig.stat().st_size > 0, sig
         ssh_keygen = shutil.which("ssh-keygen")
@@ -162,9 +162,9 @@ def test_ci_verifies_the_ed25519_baselines():
 
 
 def test_tokenwatch_baseline_is_present_and_verified_by_ci():
-    assert (ROOT / ".tokenwatch.baseline").is_file()
+    assert (ROOT / "tw.bsl").is_file()
     text = _workflow("suite.yml")
-    assert ".tokenwatch.baseline" in text
+    assert "tw.bsl" in text
     # tokenwatch auto-discovers it at the scanned path; the audit must scan
     # the repo root for that to work.
     assert "gossamer audit --repo ." in text
@@ -185,7 +185,7 @@ def test_ci_never_rewrites_the_signed_baselines():
     (e.g. HMAC re-signing) would make the in-tool check refuse the baseline.
     The workflow verifies, it never signs."""
     text = _workflow("suite.yml")
-    assert "sign_file('.tokenwatch.baseline')" not in text
+    assert "sign_file('tw.bsl')" not in text
     # No key is echoed or traced.
     assert "echo $TOKENWATCH_STATE_KEY" not in text
     assert 'echo "$TOKENWATCH_STATE_KEY"' not in text
@@ -200,7 +200,7 @@ def test_release_runbook_covers_the_residual_steps():
         "tokenwatch", "VSac", "pipewatch", "pyproject.toml",
         "PIPEWATCH_HMAC_KEY", "TOKENWATCH_STATE_KEY",
         "gossamer audit --gate HIGH --require-tools",
-        ".pipewatch_baseline", ".tokenwatch.baseline", "CREDENTIALS",
+        "pw.bsl", "tw.bsl", "CREDENTIALS",
     ]:
         assert needle in text, needle
 

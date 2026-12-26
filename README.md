@@ -54,7 +54,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 |---|---|---|---|
 | [tokenwatch](https://github.com/TheVoidThatConsumes/tokenwatch) | Live | `tokenwatch-cli` | Git history scanning for committed secrets |
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
-| Molt | Design phase | `molt-cli` | Configuration drift detection (canonicalization specs first: IAM JSON → Dockerfile → Kubernetes → nginx) |
+| [Molt](https://github.com/TheVoidThatConsumes/molt) | Live (0.1.0) | `molt-cli` | Configuration drift detection (IAM JSON, Dockerfile, Kubernetes, nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
 | wyrm | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
@@ -71,7 +71,8 @@ Each tool is maintained in its own repository with independent versioning. This 
 pip install tokenwatch-cli
 pip install pipewatch-cli
 pip install vsac
-pip install gossamer-suite[tokenwatch,pipewatch,vsac]
+pip install molt-cli
+pip install gossamer-suite[tokenwatch,pipewatch,vsac,molt]
 
 # The Web dashboard assets, separately (no suite CLI or tools pulled in)
 pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
@@ -81,7 +82,7 @@ pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
 
 wyrm is host-dependent and excluded from `gossamer audit`; install the `wyrmwood` distribution (it provides the `wyrm` command) from its own repository and use the `gossamer wyrm ...` passthrough. Never `pip install wyrm`: that PyPI name is an unrelated project.
 
-**Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch).
+**Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+, molt 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch, molt).
 
 ---
 
@@ -112,7 +113,7 @@ gossamer audit --gate HIGH --json | jq -e '.summary.CRITICAL == 0 and (.summary.
 
 A tool that isn't installed is skipped, not treated as an error — `gossamer audit` runs against whatever subset of the suite is present.
 
-Accepted findings from tokenwatch's `.tokenwatch.baseline` stay visible in the report but never gate (they are excluded from the aggregate severity counts; see `DECISIONS.md`). The baseline accepts exact fingerprints only, with a reason and an expiry date.
+Accepted findings from tokenwatch's `tw.bsl` stay visible in the report but never gate (they are excluded from the aggregate severity counts; see `DECISIONS.md`). The baseline accepts exact fingerprints only, with a reason and an expiry date.
 
 ---
 
@@ -146,7 +147,7 @@ Every tool emits findings in one shape:
 | `category` | string | Machine-readable slug, drawn from a shared taxonomy |
 | `location` | string | File, line, or step reference |
 | `non_scored` | bool | Optional. True when the severity is a schema-required placeholder rather than a real risk assessment (e.g. nothing was evaluated for this finding's scope). Fail-closed: any non-scored finding fails `gossamer audit --gate` regardless of threshold |
-| `accepted` | bool | Optional. True when a reviewed findings baseline (`.tokenwatch.baseline`) accepted this exact finding. Accepted findings stay visible at `INFO` but are excluded from the aggregate gate's severity counts, so they never gate; they cannot accept a coverage gap (see `DECISIONS.md`) |
+| `accepted` | bool | Optional. True when a reviewed findings baseline (`tw.bsl`) accepted this exact finding. Accepted findings stay visible at `INFO` but are excluded from the aggregate gate's severity counts, so they never gate; they cannot accept a coverage gap (see `DECISIONS.md`) |
 
 Each tool validates its own `--json` output against this schema in CI, so drift is caught before it reaches `gossamer audit` or Web.
 
@@ -198,7 +199,7 @@ TheVoidThatConsumes/
 | tokenwatch | Live (0.7.0) | Suite branding pass |
 | pipewatch | Live (0.7.1) | — |
 | gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
-| Molt | Design phase | Canonicalization specs (IAM JSON → Dockerfile → Kubernetes → nginx), then `baseline.py` |
+| Molt | Live (0.1.0) | Namespaced signing for tokenwatch/pipewatch baselines; field-level drift attribution |
 | VSac | Live (0.3.0) | Digest tier (KEV/OSSF correlation), then license compliance |
 | wyrm | Live (0.5.0) | Re-validate against each signed wyrm release; categories are published |
 | gossamer-threat-feed | Unstarted — last in build sequence | Signing pipeline and key distribution |
