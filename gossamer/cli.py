@@ -130,6 +130,23 @@ def _print_human(report: dict) -> None:
         print(f"  ! {w}", file=sys.stderr)
 
 
+def cmd_feed(args) -> int:
+    '''Delegate to the gossamer-threat-feed producer if installed.'''
+    import shutil
+    import subprocess
+    binary = shutil.which("gossamer-feed")
+    if binary is None:
+        print("gossamer-threat-feed is not installed -- "
+              "pip install gossamer-suite[feed] (or gossamer-threat-feed)", file=sys.stderr)
+        return 127
+    try:
+        proc = subprocess.run([binary, *args.feed_args])
+        return proc.returncode
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"could not run gossamer-feed: {exc}", file=sys.stderr)
+        return 1
+
+
 def cmd_export_schema(args) -> int:
     """Copy the canonical schemas for member repos' contract tests.
 
@@ -201,6 +218,10 @@ def main() -> int:
     p_exp.add_argument("--dest", required=True, metavar="DIR",
                        help="destination directory (created if missing)")
     p_exp.set_defaults(func=cmd_export_schema)
+
+    p_feed = sub.add_parser("feed", help="delegate to the gossamer-threat-feed producer (if installed)")
+    p_feed.add_argument("feed_args", nargs=argparse.REMAINDER, help="arguments passed to gossamer-feed")
+    p_feed.set_defaults(func=cmd_feed)
 
     args = parser.parse_args()
 

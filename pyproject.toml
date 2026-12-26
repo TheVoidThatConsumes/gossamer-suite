@@ -35,8 +35,9 @@ Documentation = "https://github.com/TheVoidThatConsumes/gossamer-suite#readme"
 tokenwatch = ["tokenwatch-cli>=0.9.0,<1.0"]
 pipewatch  = ["pipewatch-cli>=0.9.0,<1.0"]
 vsac       = ["vsac>=0.5.1,<1.0"]
+feed       = ["gossamer-threat-feed>=0.1.0,<1.0"]
 # molt will be added here once it ships
-full = ["gossamer-suite[tokenwatch,pipewatch,vsac]"]
+full = ["gossamer-suite[tokenwatch,pipewatch,vsac,feed]"]
 dev  = ["pytest>=8.0"]
 
 [project.scripts]
