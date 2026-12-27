@@ -24,9 +24,7 @@ A collection of lightweight & composable supply chain security tools sharing a u
 5. [Finding schema](#finding-schema)
 6. [Architecture](#architecture)
 7. [Versioning](#versioning)
-8. [Repository structure](#repository-structure)
-9. [Status and roadmap](#status-and-roadmap)
-10. [License](#license)
+8. [License](#license)
 
 ---
 
