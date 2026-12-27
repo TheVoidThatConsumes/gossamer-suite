@@ -8,7 +8,7 @@ A collection of lightweight & composable supply chain security tools sharing a u
 
 | | |
 |---|---|
-| **Status** | Early (Four suite members live, existing core CLI/schema/aggregate/validation) |
+| **Status** | Early (Six suite members live, existing core CLI/schema/aggregate/validation) |
 | **License** | Apache 2.0 (code) · CC BY 4.0 (documentation) |
 | **Language** | Python 3.12+ |
 | **Maintainer** | David Obi ([@TheVoidThatConsumes](https://github.com/TheVoidThatConsumes)) |
@@ -57,7 +57,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [Basemark](https://github.com/TheVoidThatConsumes/basemark) | Live (0.1.0) | `basemark` | Configuration drift detection (IAM JSON, Dockerfile, Kubernetes, nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
 | wyrm | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
-| [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Unstarted | — | Signed, offline-consumable threat intelligence snapshot |
+| [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Live (0.1.1) | `gossamer-threat-feed` | Signed, offline-consumable threat intelligence snapshot |
 | Web | Phases 1–2 done | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 
 Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and Web
@@ -185,7 +185,7 @@ TheVoidThatConsumes/
 ├── pipewatch/              independent repo, own CI and releases
 ├── basemark/                   independent repo, own CI and releases
 ├── vsac/                   independent repo, own CI and releases
-├── wyrm/                   independent repo, own CI and releases
+├── wyrmwood/               independent repo, own CI and releases
 ├── gossamer-threat-feed/   independent repo, own release cadence
 └── gossamer-suite/         this repository — CLI, schema, Web
 ```
@@ -196,13 +196,13 @@ TheVoidThatConsumes/
 
 | Tool | Status | Next milestone |
 |---|---|---|
-| tokenwatch | Live (0.7.0) | Suite branding pass |
-| pipewatch | Live (0.7.1) | — |
+| tokenwatch | Live (0.9.0) | Suite branding pass |
+| pipewatch | Live (0.9.0) | — |
 | gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
 | Basemark | Live (0.1.0) | Namespaced signing for tokenwatch/pipewatch baselines; field-level drift attribution |
-| VSac | Live (0.3.0) | Digest tier (KEV/OSSF correlation), then license compliance |
-| wyrm | Live (0.5.0) | Re-validate against each signed wyrm release; categories are published |
-| gossamer-threat-feed | Unstarted — last in build sequence | Signing pipeline and key distribution |
+| VSac | Live (0.5.1) | Digest tier (KEV/OSSF correlation), then license compliance |
+| wyrm | Live (0.6.0) | Re-validate against each signed wyrm release; categories are published |
+| gossamer-threat-feed | Live (0.1.1) | Signing pipeline and key distribution |
 | Web | Phases 1–2 done | Backended mode via `gossamer-threat-feed` |
 
 ---
