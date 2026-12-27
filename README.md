@@ -21,9 +21,9 @@ Lightweight, composable supply-chain security tools sharing one JSON finding sch
 | [pipewatch](https://github.com/TheVoidThatConsumes/pipewatch) | Live | `pipewatch-cli` | CI/CD pipeline integrity monitoring |
 | [Basemark](https://github.com/TheVoidThatConsumes/basemark) | Live (0.1.0) | `basemark` | Configuration drift detection (IAM JSON, Dockerfile, Kubernetes, nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
-| wyrm | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
+| [wyrm](https://github.com/TheVoidThatConsumes/wyrmwood) | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Live (0.1.1) | `gossamer-threat-feed` | Signed, offline-consumable threat intelligence snapshots |
-| Web | Live | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
+| [Web](https://github.com/TheVoidThatConsumes/gossamer-suite/tree/main/packages/gossamer-web) | Live | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 
 Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and Web (published as the assets-only `gossamer-web-ui` package).
 
