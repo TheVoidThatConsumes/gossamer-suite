@@ -57,8 +57,8 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [Basemark](https://github.com/TheVoidThatConsumes/basemark) | Live (0.1.0) | `basemark` | Configuration drift detection (IAM JSON, Dockerfile, Kubernetes, nginx) |
 | [VSac](https://github.com/TheVoidThatConsumes/vsac) | Live (alpha) | `vsac` | Dependency CVE scanning, slopsquatting detection, SBOM export |
 | wyrm | Live | `wyrmwood` | Wireless edge intrusion detection (host-dependent; excluded from `gossamer audit`, run via `gossamer wyrm ...`) |
-| [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Live (0.1.1) | `gossamer-threat-feed` | Signed, offline-consumable threat intelligence snapshot |
-| Web | Phases 1–2 done | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
+| [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Live (0.1.1) | `gossamer-threat-feed` | Signed, offline-consumable threat intelligence snapshots |
+| Web | Live | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 
 Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and Web
 (published as the assets-only `gossamer-web-ui` package).
@@ -78,7 +78,7 @@ pip install gossamer-suite[tokenwatch,pipewatch,vsac,basemark]
 pip install gossamer-web-ui     # or: pip install ./packages/gossamer-web
 ```
 
-`gossamer-suite` is the PyPI package name; it installs the `gossamer` command.
+`gossamer-suite` is the PyPI package name and installs the `gossamer` command.
 
 wyrm is host-dependent and excluded from `gossamer audit`; install the `wyrmwood` distribution (it provides the `wyrm` command) from its own repository and use the `gossamer wyrm ...` passthrough. Never `pip install wyrm`: that PyPI name is an unrelated project.
 
@@ -109,9 +109,8 @@ CI gate pattern (checking the fail-closed gate yourself, e.g. without relying on
 gossamer audit --gate HIGH --json | jq -e '.summary.CRITICAL == 0 and (.summary.non_scored_count // 0) == 0'
 ```
 
-`--gate` itself already fails closed: any `non_scored` finding (coverage gap, declined manifest — a scope that was never meaningfully evaluated) fails the gate at any threshold.
+`--gate` itself already fails closed: any `non_scored` finding or improperly evaluated fails the gate at any threshold.
 
-A tool that isn't installed is skipped, not treated as an error — `gossamer audit` runs against whatever subset of the suite is present.
 
 Accepted findings from tokenwatch's `tw.bsl` stay visible in the report but never gate (they are excluded from the aggregate severity counts; see `DECISIONS.md`). The baseline accepts exact fingerprints only, with a reason and an expiry date.
 
@@ -157,7 +156,7 @@ Member repos keep a hermetic copy of the schema for their contract tests. To use
 
 ## Architecture
 
-Every suite member is fully offline in the integrated scan path — `gossamer audit` never passes a network-using flag (pipewatch's standalone `pin-audit --verify-shas`, an opt-in GitHub API check, is never invoked by the suite). Exactly one optional integration point — VSac's digest mode, consuming a signed snapshot from `gossamer-threat-feed` — touches the public internet, and only when explicitly enabled. `gossamer-threat-feed` itself stands alone: it requires no Gossamer installation to publish or be consumed, and nothing in this suite requires it to exist.
+Every suite member is fully offline in the integrated scan path. **ONLY ONE OPTIONAL** integration point (VSac's digest mode, which consumes a signed snapshot from `gossamer-threat-feed`) touches the public internet, and only when explicitly enabled. `gossamer-threat-feed` itself stands alone and requires no Gossamer installation to publish or be consumed, and nothing in this suite requires it to exist.
 
 ```
 tokenwatch · pipewatch · Basemark · VSac (local)     — fully offline, always
@@ -169,41 +168,7 @@ VSac --digest, Web (backended)                   — optional, verified pull fro
 
 ## Versioning
 
-Every suite member versions independently. This repository's `pyproject.toml` pins compatible ranges per tool; a tool's breaking change is a pin update here, not a coordinated suite release.
-
-Report envelopes carry `schema_version: "1.0"`. Additive optional changes stay at 1.0; breaking changes bump it and require lockstep producer/consumer updates (see `DECISIONS.md`).
-
-Release steps (member tool releases, extras bumps, baseline refreshes, required credentials): see `RELEASING.md`.
-
----
-
-## Repository structure
-
-```
-TheVoidThatConsumes/
-├── tokenwatch/             independent repo, own CI and releases
-├── pipewatch/              independent repo, own CI and releases
-├── basemark/                   independent repo, own CI and releases
-├── vsac/                   independent repo, own CI and releases
-├── wyrmwood/               independent repo, own CI and releases
-├── gossamer-threat-feed/   independent repo, own release cadence
-└── gossamer-suite/         this repository — CLI, schema, Web
-```
-
----
-
-## Status and roadmap
-
-| Tool | Status | Next milestone |
-|---|---|---|
-| tokenwatch | Live (0.9.0) | Suite branding pass |
-| pipewatch | Live (0.9.0) | — |
-| gossamer-suite (this repo) | Core CLI/schema/aggregate/validation done | Suite branding pass |
-| Basemark | Live (0.1.0) | Namespaced signing for tokenwatch/pipewatch baselines; field-level drift attribution |
-| VSac | Live (0.5.1) | Digest tier (KEV/OSSF correlation), then license compliance |
-| wyrm | Live (0.6.0) | Re-validate against each signed wyrm release; categories are published |
-| gossamer-threat-feed | Live (0.1.1) | Signing pipeline and key distribution |
-| Web | Phases 1–2 done | Backended mode via `gossamer-threat-feed` |
+Every suite member versions independently. This repository's `pyproject.toml` pins compatible ranges per tool.
 
 ---
 
