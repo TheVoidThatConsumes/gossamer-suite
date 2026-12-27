@@ -4,7 +4,7 @@
 
 # <h1 align="center">GOSSAMER SUITE</h1>
 
-A collection of lightweight & composable supply chain security tools sharing a unified JSON schema and CLI.
+Lightweight, composable supply-chain security tools sharing one JSON finding schema and CLI.
 
 | | |
 |---|---|
@@ -12,39 +12,6 @@ A collection of lightweight & composable supply chain security tools sharing a u
 | **License** | Apache 2.0 (code) · CC BY 4.0 (documentation) |
 | **Language** | Python 3.12+ |
 | **Maintainer** | David Obi ([@TheVoidThatConsumes](https://github.com/TheVoidThatConsumes)) |
-
----
-
-## Table of contents
-
-1. [Overview](#overview)
-2. [Suite members](#suite-members)
-3. [Installation](#installation)
-4. [Usage](#usage)
-5. [Finding schema](#finding-schema)
-6. [Architecture](#architecture)
-7. [Versioning](#versioning)
-8. [License](#license)
-
----
-
-## Overview
-
-Supply chain attacks exploit the gap between what a team believes is happening in its codebase and pipelines, and what's actually happening: undisclosed vulnerabilities in dependencies, secrets committed and forgotten, pipelines modified without review, configuration drifting from its intended state.
-
-Gossamer Suite is a set of narrowly scoped tools, each covering one layer of that problem, each independently installable and useful standalone, all emitting one shared JSON finding schema so they compose cleanly through a single CLI when used together.
-
-**Design principles**
-
-| Principle | Description |
-|---|---|
-| Single-file distribution | Each tool is droppable into any repository without installation, where its scope allows it |
-| Stdlib-first | External dependencies kept to the minimum required |
-| Exit-code driven | Each tool exits non-zero on its own findings; `gossamer audit --gate` exits non-zero on findings at/above the threshold, non-scored findings, or tool errors |
-| Structured output | One consistent JSON schema across every tool |
-| Independent by default | No suite member requires another to function |
-
----
 
 ## Suite members
 
@@ -58,10 +25,7 @@ Gossamer Suite is a set of narrowly scoped tools, each covering one layer of tha
 | [gossamer-threat-feed](https://github.com/TheVoidThatConsumes/gossamer-threat-feed) | Live (0.1.1) | `gossamer-threat-feed` | Signed, offline-consumable threat intelligence snapshots |
 | Web | Live | `gossamer-web-ui` | Unified findings dashboard — assets-only package, consumed by the suite and by Ocelli |
 
-Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and Web
-(published as the assets-only `gossamer-web-ui` package).
-
----
+Each tool is maintained in its own repository with independent versioning. This repository is the integration point: the CLI, the shared schema, and Web (published as the assets-only `gossamer-web-ui` package).
 
 ## Installation
 
@@ -82,8 +46,6 @@ wyrm is host-dependent and excluded from `gossamer audit`; install the `wyrmwood
 
 **Requirements:** Python 3.12+ for the meta-package and pipewatch; tokenwatch 3.9+, vsac 3.10+, basemark 3.10+. `git` on `PATH` (tokenwatch), `pyyaml` (pipewatch, basemark).
 
----
-
 ## Usage
 
 ```bash
@@ -97,22 +59,17 @@ gossamer tokenwatch --history      # pass arguments through to an individual too
 gossamer wyrm --help               # wyrm is passthrough-only (not part of repo audits)
 ```
 
-Without `--gate`, `gossamer audit` is advisory for findings (exit 0); tool
-errors still exit 1. `--allow-tool-errors` is the explicit opt-out for the
-gate's error check.
+Without `--gate`, `gossamer audit` is advisory for findings (exit 0); tool errors still exit 1. `--allow-tool-errors` is the explicit opt-out for the gate's error check.
 
-CI gate pattern (checking the fail-closed gate yourself, e.g. without relying on the exit code):
+CI gate pattern:
 
 ```bash
 gossamer audit --gate HIGH --json | jq -e '.summary.CRITICAL == 0 and (.summary.non_scored_count // 0) == 0'
 ```
 
-`--gate` itself already fails closed: any `non_scored` finding or improperly evaluated fails the gate at any threshold.
+`--gate` fails closed: any `non_scored` finding fails the gate at any threshold. A tool that isn't installed is skipped, not treated as an error.
 
-
-Accepted findings from tokenwatch's `tw.bsl` stay visible in the report but never gate (they are excluded from the aggregate severity counts; see `DECISIONS.md`). The baseline accepts exact fingerprints only, with a reason and an expiry date.
-
----
+Accepted findings from tokenwatch's `tw.bsl` stay visible but never gate; the baseline accepts exact fingerprints only, with a reason and expiry date.
 
 ## Finding schema
 
@@ -137,20 +94,9 @@ Every tool emits findings in one shape:
 }
 ```
 
-| Field | Type | Description |
-|---|---|---|
-| `id` | string | Unique identifier, tool-prefixed (`PW-`, `TW-`, `VS-`, `BM-`) |
-| `severity` | string | `CRITICAL` \| `HIGH` \| `MEDIUM` \| `LOW` \| `INFO` |
-| `category` | string | Machine-readable slug, drawn from a shared taxonomy |
-| `location` | string | File, line, or step reference |
-| `non_scored` | bool | Optional. True when the severity is a schema-required placeholder rather than a real risk assessment (e.g. nothing was evaluated for this finding's scope). Fail-closed: any non-scored finding fails `gossamer audit --gate` regardless of threshold |
-| `accepted` | bool | Optional. True when a reviewed findings baseline (`tw.bsl`) accepted this exact finding. Accepted findings stay visible at `INFO` but are excluded from the aggregate gate's severity counts, so they never gate; they cannot accept a coverage gap (see `DECISIONS.md`) |
+Each tool validates its `--json` output against this schema in CI. `non_scored: true` marks a placeholder/coverage finding that fails `gossamer audit --gate` regardless of threshold. `accepted: true` marks a reviewed `tw.bsl` finding kept visible at `INFO` and excluded from gate counts.
 
-Each tool validates its own `--json` output against this schema in CI, so drift is caught before it reaches `gossamer audit` or Web.
-
-Member repos keep a hermetic copy of the schema for their contract tests. To use this checkout (or an installed suite) instead, set `GOSSAMER_SCHEMA_DIR` to a directory containing `finding-envelope.schema.json` and `categories.json` (pipewatch and VSac honor it). Refresh a vendored copy with `gossamer export-schema --dest <dir>`; the copies are drift-tested against this repository when it is present.
-
----
+Member repos keep a copy of the schema for contract tests. Set `GOSSAMER_SCHEMA_DIR` to a directory containing `finding-envelope.schema.json` and `categories.json`, or refresh a vendored copy with `gossamer export-schema --dest <dir>`.
 
 ## Architecture
 
@@ -162,13 +108,9 @@ VSac --digest, Web (backended)                   — optional, verified pull fro
                                                     gossamer-threat-feed
 ```
 
----
-
 ## Versioning
 
 Every suite member versions independently. This repository's `pyproject.toml` pins compatible ranges per tool.
-
----
 
 ## License
 
